@@ -1361,6 +1361,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const [showAdd,setShowAdd]=useState(false);
   const [editingArticle,setEditingArticle]=useState(null);
   const [checked,setChecked]=useState(new Set());
+  const [adminSort,setAdminSort]=useState("date-desc");
   const [editing,setEditing]=useState(null);
   const [editVal,setEditVal]=useState("");
   const [sheetsStatus,setSheetsStatus]=useState("idle"); // idle|loading|ok|error
@@ -1548,6 +1549,14 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const ll={"1":"Level 1","2":"Level 2","3":"Level 3",A:"Level 1",B:"Level 2",C:"Level 3",D:"Level 3"};
   const gv=aid=>artVocab.filter(v=>v.aid===aid);
   const gq=aid=>rdQuiz.filter(q=>q.aid===aid);
+  const adminArticles=useMemo(()=>[...articles].sort((a,b)=>{
+    const topicCompare=String(a.topics||"").localeCompare(String(b.topics||""),"en",{sensitivity:"base"});
+    const newestFirst=(a.date?new Date(a.date):new Date(0))-(b.date?new Date(b.date):new Date(0));
+    if(adminSort==="date-asc")return newestFirst;
+    if(adminSort==="topic-asc")return topicCompare || String(a.title||"").localeCompare(String(b.title||""));
+    if(adminSort==="topic-desc")return -topicCompare || String(b.title||"").localeCompare(String(a.title||""));
+    return -newestFirst;
+  }),[articles,adminSort]);
   const filt=useMemo(()=>{
     let f=cat==="all"?articles:articles.filter(a=>a.topics.toLowerCase().includes(cat.toLowerCase()));
     if(levelFilter!=="all") f=f.filter(a=>a.level===levelFilter);
@@ -1666,18 +1675,29 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
         </div>
         <div style={{maxWidth:1100,margin:"0 auto",padding:"32px 24px 80px"}}>
           <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:32,color:"#1a1a1a",marginBottom:6}}>Article Manager</h2>
-          <p style={{fontSize:14,color:"#888",marginBottom:24}}>Click Title or Category to edit inline.</p>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,marginBottom:24,flexWrap:"wrap"}}>
+            <p style={{fontSize:14,color:"#888",margin:0}}>Click Title or Category to edit inline.</p>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:600,color:"#5f5549"}}>Sort by
+              <select value={adminSort} onChange={e=>setAdminSort(e.target.value)} style={{padding:"8px 10px",border:"1px solid #d8d0c4",borderRadius:7,background:"#fff",color:"#2b2925",fontSize:13,cursor:"pointer"}}>
+                <option value="date-desc">Date: newest first</option>
+                <option value="date-asc">Date: oldest first</option>
+                <option value="topic-asc">Topic: A–Z</option>
+                <option value="topic-desc">Topic: Z–A</option>
+              </select>
+            </label>
+          </div>
           <div style={{background:"#fff",borderRadius:12,overflow:"hidden",boxShadow:"0 4px 24px rgba(26,39,68,0.08)",border:"1px solid #e8e2d8"}}>
             <table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr style={{background:"#f9f6f0"}}>
               <th style={{...th,width:40,textAlign:"center"}}><input type="checkbox" checked={checked.size===articles.length&&articles.length>0} onChange={togAll} style={{accentColor:C.gold,width:16,height:16,cursor:"pointer"}}/></th>
-              <th style={{...th,width:70}}>Code</th><th style={th}>Title</th><th style={{...th,width:110}}>Category</th><th style={{...th,width:70}}>Level</th><th style={{...th,width:60,textAlign:"center"}}>Vocab</th><th style={{...th,width:50,textAlign:"center"}}>Quiz</th><th style={{...th,width:70,textAlign:"center"}}>Featured</th><th style={{...th,width:70,textAlign:"center"}}>Edit</th>
+              <th style={{...th,width:70}}>Code</th><th style={th}>Title</th><th style={{...th,width:110}}>Category</th><th style={{...th,width:104}}>Published</th><th style={{...th,width:70}}>Level</th><th style={{...th,width:60,textAlign:"center"}}>Vocab</th><th style={{...th,width:50,textAlign:"center"}}>Quiz</th><th style={{...th,width:70,textAlign:"center"}}>Featured</th><th style={{...th,width:70,textAlign:"center"}}>Edit</th>
             </tr></thead><tbody>
-              {articles.map((a,i)=>{const isSel=checked.has(a.id);return(
+              {adminArticles.map((a,i)=>{const isSel=checked.has(a.id);return(
                 <tr key={a.id} style={{background:isSel?"#fef9ef":i%2===0?"#fff":"#fdfcf9"}}>
                   <td style={{...td,textAlign:"center"}}><input type="checkbox" checked={isSel} onChange={()=>togCheck(a.id)} style={{accentColor:C.gold,width:16,height:16,cursor:"pointer"}}/></td>
                   <td style={{...td,fontFamily:"'DM Serif Display',serif",fontWeight:700,color:C.gold,fontSize:14}}>{a.id}</td>
                   <td style={td}>{editing?.id===a.id&&editing?.f==="title"?<div style={{display:"flex",gap:6}}><input value={editVal} onChange={e=>setEditVal(e.target.value)} autoFocus onKeyDown={e=>e.key==="Enter"&&saveEdit()} style={{flex:1,padding:"6px 10px",border:"1.5px solid "+C.gold,borderRadius:6,fontSize:13,outline:"none"}}/><button onClick={saveEdit} style={{padding:"4px 10px",background:"#2d6a4f",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>Save</button><button onClick={()=>setEditing(null)} style={{padding:"4px 8px",background:"#eee",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>✕</button></div>:<span onClick={()=>startEdit(a.id,"title",a.title)} style={{cursor:"pointer",fontWeight:600,fontSize:13,borderBottom:"1px dashed #ccc",paddingBottom:1}} title="Click to edit">{a.title}</span>}</td>
                   <td style={td}>{editing?.id===a.id&&editing?.f==="topics"?<div style={{display:"flex",gap:6}}><select value={editVal} onChange={e=>setEditVal(e.target.value)} autoFocus style={{padding:"6px 10px",border:"1.5px solid "+C.gold,borderRadius:6,fontSize:13,outline:"none",cursor:"pointer"}}>{ARTICLE_TOPICS.map(cc=><option key={cc}>{cc}</option>)}</select><button onClick={saveEdit} style={{padding:"4px 10px",background:"#2d6a4f",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>Save</button><button onClick={()=>setEditing(null)} style={{padding:"4px 8px",background:"#eee",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>✕</button></div>:<span onClick={()=>startEdit(a.id,"topics",a.topics)} style={{cursor:"pointer",fontSize:12,fontWeight:600,color:"#8b7355",background:"#f0ece4",padding:"3px 10px",borderRadius:4,display:"inline-block"}} title="Click to edit">{a.topics}</span>}</td>
+                  <td style={{...td,color:"#6e675d",whiteSpace:"nowrap"}}>{a.date?String(a.date).slice(0,10):"—"}</td>
                   <td style={td}><span style={{fontSize:11,fontWeight:700,color:lc[a.level]||"#888",background:(lc[a.level]||"#888")+"18",padding:"3px 10px",borderRadius:4}}>Level {a.level}</span></td>
                   <td style={{...td,textAlign:"center",fontWeight:600,fontSize:13}}>{gv(a.id).length}</td>
                   <td style={{...td,textAlign:"center",fontWeight:600,fontSize:13}}>{gq(a.id).length}</td>

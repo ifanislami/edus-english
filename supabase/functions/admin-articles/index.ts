@@ -11,6 +11,17 @@ const cors = {
 const json = (body: unknown, init: ResponseInit = {}) =>
   Response.json(body, { ...init, headers: { ...cors, ...(init.headers || {}) } });
 
+function normalizeTopic(value: unknown) {
+  const text = Array.isArray(value) ? value.join(" ") : String(value || "");
+  const topic = text.toLowerCase();
+  if (/climate|environment|pollution|emission|sustainab|conservation|renewable|ecosystem/.test(topic)) return "Environment";
+  if (/nature|wildlife|animal|forest|ocean|marine|biodiversity/.test(topic)) return "Nature";
+  if (/earth|space|planet|geolog|earthquake|volcano|fossil|paleontolog|satellite|astronom/.test(topic)) return "Earth";
+  if (/politic|government|election|parliament|policy|war|conflict|diplom|law/.test(topic)) return "Politics";
+  if (/econom|business|finance|market|bank|trade|money|labor|insurance|pension/.test(topic)) return "Economics";
+  return "Lifestyle";
+}
+
 function errorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
   if (error && typeof error === "object" && "message" in error) {
@@ -73,7 +84,7 @@ Deno.serve(async (req) => {
     }
 
     if (x.operation === "upsert") {
-      const article = await admin.from("articles").upsert(x.article, { onConflict: "id" });
+      const article = await admin.from("articles").upsert({ ...x.article, topics: normalizeTopic(x.article?.topics) }, { onConflict: "id" });
       if (article.error) throw article.error;
       const oldVocabulary = await admin.from("article_vocabulary").delete().eq("article_id", x.article.id);
       if (oldVocabulary.error) throw oldVocabulary.error;
@@ -91,7 +102,8 @@ Deno.serve(async (req) => {
     }
 
     if (x.operation === "patch") {
-      const result = await admin.from("articles").update(x.patch).eq("id", x.article.id);
+      const patch = x.patch?.topics === undefined ? x.patch : { ...x.patch, topics: normalizeTopic(x.patch.topics) };
+      const result = await admin.from("articles").update(patch).eq("id", x.article.id);
       if (result.error) throw result.error;
       return json({ ok: true });
     }
@@ -127,6 +139,13 @@ Deno.serve(async (req) => {
         .update({ source_article_id: null })
         .in("source_article_id", x.ids);
       if (savedVocabulary.error) throw savedVocabulary.error;
+
+      // Preserve crawler audit records, but detach them from the article being deleted.
+      const candidates = await admin
+        .from("article_candidates")
+        .update({ processed_article_id: null })
+        .in("processed_article_id", x.ids);
+      if (candidates.error) throw candidates.error;
 
       // Delete dependent rows first so foreign-key constraints do not block the article deletion.
       for (const table of ["reading_progress", "article_vocabulary", "article_quizzes"]) {

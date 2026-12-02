@@ -46,6 +46,16 @@ function level(value) {
   return ({ A: "1", B: "2", C: "3", D: "3", "1": "1", "2": "2", "3": "3", "4": "3" }[String(value).toUpperCase()] || "2");
 }
 
+function normalizeTopic(value) {
+  const topic = String(value || "").toLowerCase();
+  if (/climate|environment|pollution|emission|sustainab|conservation|renewable|ecosystem/.test(topic)) return "Environment";
+  if (/nature|wildlife|animal|forest|ocean|marine|biodiversity/.test(topic)) return "Nature";
+  if (/earth|space|planet|geolog|earthquake|volcano|fossil|paleontolog|satellite|astronom/.test(topic)) return "Earth";
+  if (/politic|government|election|parliament|policy|war|conflict|diplom|law/.test(topic)) return "Politics";
+  if (/econom|business|finance|market|bank|trade|money|labor|insurance|pension/.test(topic)) return "Economics";
+  return "Lifestyle";
+}
+
 const [articleRows, vocabularyRows, quizRows] = await Promise.all([
   getRows("articles"), getRows("vocab"), getRows("quiz_article")
 ]);
@@ -54,7 +64,7 @@ const articles = articleRows.filter(row => row.A_Code && row.Title).map(row => (
   id: row.A_Code,
   word_count: /^\d+$/.test(row.Word_Count) ? Number(row.Word_Count) : null,
   title: row.Title,
-  topics: row.Topics || "Social",
+  topics: normalizeTopic(row.Topics),
   body_eng: row.Body_eng || "",
   body_idn: row.body_idn || null,
   image_url: row.url_image || null,

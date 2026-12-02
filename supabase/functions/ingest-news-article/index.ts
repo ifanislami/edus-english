@@ -26,6 +26,16 @@ const crawlSources = {
 const headers = { "content-type": "application/json; charset=utf-8" };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers });
+
+function normalizeTopic(value: unknown) {
+  const text = (Array.isArray(value) ? value.join(" ") : String(value || "")).toLowerCase();
+  if (/climate|environment|pollution|emission|sustainab|conservation|renewable|ecosystem/.test(text)) return "Environment";
+  if (/nature|wildlife|animal|forest|ocean|marine|biodiversity/.test(text)) return "Nature";
+  if (/earth|space|planet|geolog|earthquake|volcano|fossil|paleontolog|satellite|astronom/.test(text)) return "Earth";
+  if (/politic|government|election|parliament|policy|war|conflict|diplom|law/.test(text)) return "Politics";
+  if (/econom|business|finance|market|bank|trade|money|labor|insurance|pension/.test(text)) return "Economics";
+  return "Lifestyle";
+}
 const jakartaDate = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -191,9 +201,7 @@ Deno.serve(async (request) => {
     const draft = body.draft as GeneratedArticle;
     const articleId = replacing ? existing!.id : `ai-${crypto.randomUUID().replaceAll("-", "")}`;
     const sourceUpdatedAt = new Date().toISOString();
-    const topics = (
-      Array.isArray(draft.topics) ? draft.topics.join(", ") : String(draft.topics || "")
-    ).trim().slice(0, 300) || "News";
+    const topics = normalizeTopic(draft.topics);
     const words = draft.body_eng.trim().split(/\s+/).filter(Boolean).length;
 
     const articlePayload = {

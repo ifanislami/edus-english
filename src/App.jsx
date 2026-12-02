@@ -21,6 +21,17 @@ const SHEET_RD_VOCAB = "vocab"; // for reading module
 const SHEET_RD_QUIZ = "quiz_article"; // for reading module
 const SHEETS_CACHE_KEY = "edus_sheets_cache_v1"; // localStorage cache for reading data
 const FALLBACK_ARTICLE_IMAGE = "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1080&q=80";
+const ARTICLE_TOPICS = ["Politics", "Economics", "Lifestyle", "Nature", "Earth", "Environment"];
+
+function normalizeArticleTopic(value) {
+  const topic = String(value || "").toLowerCase();
+  if (/climate|environment|pollution|emission|sustainab|conservation|renewable|ecosystem/.test(topic)) return "Environment";
+  if (/nature|wildlife|animal|forest|ocean|marine|biodiversity/.test(topic)) return "Nature";
+  if (/earth|space|planet|geolog|earthquake|volcano|fossil|paleontolog|satellite|astronom/.test(topic)) return "Earth";
+  if (/politic|government|election|parliament|policy|war|conflict|diplom|law/.test(topic)) return "Politics";
+  if (/econom|business|finance|market|bank|trade|money|labor|insurance|pension/.test(topic)) return "Economics";
+  return "Lifestyle";
+}
 
 function handleArticleImageFallback(event) {
   const image = event.currentTarget;
@@ -66,7 +77,7 @@ async function fetchReadingFromSupabase(client) {
   if (!articlesResult.data?.length) return null;
   return {
     articles: articlesResult.data.map(a => ({
-      id: a.id, title: a.title, topics: a.topics, level: a.level,
+      id: a.id, title: a.title, topics: normalizeArticleTopic(a.topics), level: a.level,
       word_count: a.word_count, writers: a.writers, source: a.source,
       date: a.published_on, body: a.body_eng, body_idn: a.body_idn,
       image: a.image_url || FALLBACK_ARTICLE_IMAGE
@@ -95,7 +106,7 @@ function parseArticlesSheet(rows) {
     .map(r => ({
       id: r.a_code || r.id || "",
       title: r.title || r.Title || "",
-      topics: r.topics || r.Topics || "Social",
+      topics: normalizeArticleTopic(r.topics || r.Topics),
       level: levelMap[String(r.level || r.Level || "2")] || "2",
       word_count: r.word_count || r.Word_Count || null,
       writers: r.writers || r.Writers || null,
@@ -1030,7 +1041,7 @@ function preserveEditorialBlocks(originalBody, rewrittenBody){
 
 function AddArticleWizard({onCancel,onSave,onSaveSection,existingIds,supabase,initialArticle=null,initialVocab=[],initialQuiz=[]}){
   const [step,setStep]=useState(1);
-  const [form,setForm]=useState(initialArticle?{title:initialArticle.title||"",topics:initialArticle.topics||"Science",level:String(initialArticle.level||"1"),body:initialArticle.body||"",image:initialArticle.image||"",writers:initialArticle.writers||"",source:initialArticle.source||"",published_on:initialArticle.date||new Date().toISOString().slice(0,10)}:{title:"",topics:"Science",level:"1",body:"",image:"",writers:"EduEnglish Admin",source:"Admin",published_on:new Date().toISOString().slice(0,10)});
+  const [form,setForm]=useState(initialArticle?{title:initialArticle.title||"",topics:normalizeArticleTopic(initialArticle.topics),level:String(initialArticle.level||"1"),body:initialArticle.body||"",image:initialArticle.image||"",writers:initialArticle.writers||"",source:initialArticle.source||"",published_on:initialArticle.date||new Date().toISOString().slice(0,10)}:{title:"",topics:"Lifestyle",level:"1",body:"",image:"",writers:"EduEnglish Admin",source:"Admin",published_on:new Date().toISOString().slice(0,10)});
   const [vList,setVList]=useState(initialVocab.length?initialVocab.map(v=>({vid:v.vid,word:v.word,translation:v.translation,pos:v.pos||"Noun",context:v.context||""})):[{word:"",translation:"",pos:"Noun",context:""}]);
   const [qCount,setQCount]=useState(initialQuiz.length||4);
   const [qList,setQList]=useState(initialQuiz.map(q=>({qid:q.qid,question:q.question,options:[...q.options],answer:q.answer,explanation:q.explanation||""})));
@@ -1095,7 +1106,7 @@ function AddArticleWizard({onCancel,onSave,onSaveSection,existingIds,supabase,in
       {step===1&&<div style={{display:"flex",flexDirection:"column",gap:18}}>
         <div><label style={lS}>Title *</label><input style={sI} value={form.title} onChange={e=>setForm(p=>({...p,title:e.target.value}))} placeholder="Enter article title..."/></div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
-          <div><label style={lS}>Category</label><select style={{...sS,width:"100%"}} value={form.topics} onChange={e=>setForm(p=>({...p,topics:e.target.value}))}>{["Science","Social","Lifestyle","Economics","Politics"].map(c=><option key={c}>{c}</option>)}</select></div>
+          <div><label style={lS}>Category</label><select style={{...sS,width:"100%"}} value={form.topics} onChange={e=>setForm(p=>({...p,topics:e.target.value}))}>{ARTICLE_TOPICS.map(c=><option key={c}>{c}</option>)}</select></div>
           <div><label style={lS}>Level</label><select style={{...sS,width:"100%"}} value={form.level} onChange={e=>setForm(p=>({...p,level:e.target.value}))}>{[["1","Level 1 — A2–B1"],["2","Level 2 — B2"],["3","Level 3 — C1–C2"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 150px",gap:14}}><div><label style={lS}>Penulis</label><input style={sI} value={form.writers} onChange={e=>setForm(p=>({...p,writers:e.target.value}))}/></div><div><label style={lS}>Sumber</label><input style={sI} value={form.source} onChange={e=>setForm(p=>({...p,source:e.target.value}))}/></div><div><label style={lS}>Tanggal</label><input type="date" style={sI} value={form.published_on} onChange={e=>setForm(p=>({...p,published_on:e.target.value}))}/></div></div>
@@ -1666,7 +1677,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
                   <td style={{...td,textAlign:"center"}}><input type="checkbox" checked={isSel} onChange={()=>togCheck(a.id)} style={{accentColor:C.gold,width:16,height:16,cursor:"pointer"}}/></td>
                   <td style={{...td,fontFamily:"'DM Serif Display',serif",fontWeight:700,color:C.gold,fontSize:14}}>{a.id}</td>
                   <td style={td}>{editing?.id===a.id&&editing?.f==="title"?<div style={{display:"flex",gap:6}}><input value={editVal} onChange={e=>setEditVal(e.target.value)} autoFocus onKeyDown={e=>e.key==="Enter"&&saveEdit()} style={{flex:1,padding:"6px 10px",border:"1.5px solid "+C.gold,borderRadius:6,fontSize:13,outline:"none"}}/><button onClick={saveEdit} style={{padding:"4px 10px",background:"#2d6a4f",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>Save</button><button onClick={()=>setEditing(null)} style={{padding:"4px 8px",background:"#eee",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>✕</button></div>:<span onClick={()=>startEdit(a.id,"title",a.title)} style={{cursor:"pointer",fontWeight:600,fontSize:13,borderBottom:"1px dashed #ccc",paddingBottom:1}} title="Click to edit">{a.title}</span>}</td>
-                  <td style={td}>{editing?.id===a.id&&editing?.f==="topics"?<div style={{display:"flex",gap:6}}><select value={editVal} onChange={e=>setEditVal(e.target.value)} autoFocus style={{padding:"6px 10px",border:"1.5px solid "+C.gold,borderRadius:6,fontSize:13,outline:"none",cursor:"pointer"}}>{["Science","Social","Lifestyle","Economics","Politics"].map(cc=><option key={cc}>{cc}</option>)}</select><button onClick={saveEdit} style={{padding:"4px 10px",background:"#2d6a4f",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>Save</button><button onClick={()=>setEditing(null)} style={{padding:"4px 8px",background:"#eee",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>✕</button></div>:<span onClick={()=>startEdit(a.id,"topics",a.topics)} style={{cursor:"pointer",fontSize:12,fontWeight:600,color:"#8b7355",background:"#f0ece4",padding:"3px 10px",borderRadius:4,display:"inline-block"}} title="Click to edit">{a.topics}</span>}</td>
+                  <td style={td}>{editing?.id===a.id&&editing?.f==="topics"?<div style={{display:"flex",gap:6}}><select value={editVal} onChange={e=>setEditVal(e.target.value)} autoFocus style={{padding:"6px 10px",border:"1.5px solid "+C.gold,borderRadius:6,fontSize:13,outline:"none",cursor:"pointer"}}>{ARTICLE_TOPICS.map(cc=><option key={cc}>{cc}</option>)}</select><button onClick={saveEdit} style={{padding:"4px 10px",background:"#2d6a4f",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>Save</button><button onClick={()=>setEditing(null)} style={{padding:"4px 8px",background:"#eee",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>✕</button></div>:<span onClick={()=>startEdit(a.id,"topics",a.topics)} style={{cursor:"pointer",fontSize:12,fontWeight:600,color:"#8b7355",background:"#f0ece4",padding:"3px 10px",borderRadius:4,display:"inline-block"}} title="Click to edit">{a.topics}</span>}</td>
                   <td style={td}><span style={{fontSize:11,fontWeight:700,color:lc[a.level]||"#888",background:(lc[a.level]||"#888")+"18",padding:"3px 10px",borderRadius:4}}>Level {a.level}</span></td>
                   <td style={{...td,textAlign:"center",fontWeight:600,fontSize:13}}>{gv(a.id).length}</td>
                   <td style={{...td,textAlign:"center",fontWeight:600,fontSize:13}}>{gq(a.id).length}</td>

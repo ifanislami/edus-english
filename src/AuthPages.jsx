@@ -1,6 +1,10 @@
 import { useState } from "react";
 
 const C = { navy: "#1a2744", sage: "#5d8a6e", cream: "#f9f7f2" };
+// Always return OAuth users to the public application, even if sign-in begins
+// from a local preview. This exact URL must also be allow-listed in Supabase.
+const APP_URL = (import.meta.env.VITE_APP_URL || "https://tumbuhacademy.vercel.app").replace(/\/$/, "");
+const AUTH_REDIRECT_URL = `${APP_URL}/?next=profile`;
 
 export function LoginPage({ supabase }) {
   const [mode, setMode] = useState("login");
@@ -22,7 +26,7 @@ export function LoginPage({ supabase }) {
     try {
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: window.location.origin },
+        options: { redirectTo: AUTH_REDIRECT_URL },
       });
       if (authError) {
         setError(authError.message.includes("provider")
@@ -42,7 +46,7 @@ export function LoginPage({ supabase }) {
     begin("email");
     const credentials = { email: email.trim(), password };
     const result = mode === "register"
-      ? await supabase.auth.signUp({ ...credentials, options: { emailRedirectTo: window.location.origin } })
+      ? await supabase.auth.signUp({ ...credentials, options: { emailRedirectTo: AUTH_REDIRECT_URL } })
       : await supabase.auth.signInWithPassword(credentials);
     if (result.error) setError(result.error.message);
     else if (mode === "register" && !result.data.session) setMessage("Akun dibuat. Cek email untuk mengaktifkan akun, lalu login.");

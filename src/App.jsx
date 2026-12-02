@@ -1902,7 +1902,8 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
 // ═══════════════════════════════════════
 export default function App(){
   const [currentUser, setCurrentUser] = useState(null);
-  const [mod, setMod] = useState("reading"); // vocab | reading | login | profile
+  const initialModule = new URLSearchParams(window.location.search).get("next") === "profile" ? "profile" : "reading";
+  const [mod, setMod] = useState(initialModule); // vocab | reading | login | profile
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const isAdmin = currentUser?.email?.toLowerCase() === ADMIN_EMAIL;
   const requestedAdmin = window.location.pathname === "/admin" || window.location.pathname === "/admin/";
@@ -1999,6 +2000,7 @@ export default function App(){
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
         setCurrentUser(data.session.user);
+        setMod(initialModule);
       }
       setSessionLoaded(true);
     });
@@ -2006,7 +2008,11 @@ export default function App(){
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
         setCurrentUser(session.user);
-        setMod("reading");
+        setMod(initialModule);
+        // Supabase has persisted the session; remove tokens from the URL.
+        if (window.location.hash) {
+          window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+        }
       } else {
         setCurrentUser(null);
       }

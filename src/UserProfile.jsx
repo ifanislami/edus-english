@@ -67,12 +67,12 @@ export function UserProfile({ user, onLogout, supabase }) {
       setLoading(true); setError("");
       const [vocabResult, readingResult, savedResult] = await Promise.all([
         supabase.from("vocab_scores").select("score,total,quiz_type,category,mode,completed_at").eq("user_id", user.id).order("completed_at", { ascending: false }),
-        supabase.from("reading_progress").select("article_id,article_level,vocab_completed,quiz_answered,quiz_score,quiz_total,completed_at").eq("user_id", user.id).order("completed_at", { ascending: false }),
+        supabase.from("reading_progress").select("article_id,article_level,vocab_completed,quiz_answered,quiz_score,quiz_total,completed_at,articles(title,topics)").eq("user_id", user.id).order("completed_at", { ascending: false }),
         supabase.from("user_saved_vocabulary").select("id,word,translation,pos,context,created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
       ]);
       if (!active) return;
       const loadError = vocabResult.error || readingResult.error || savedResult.error;
-      if (loadError) setError(loadError.message);
+      if (loadError) { console.error("Profile statistics failed to load:", loadError); setError("Statistik belum dapat dimuat. Silakan coba lagi."); }
       else { setVocab(vocabResult.data || []); setReading(readingResult.data || []); setSavedVocabulary(savedResult.data || []); }
       setLoading(false);
     };
@@ -105,6 +105,11 @@ export function UserProfile({ user, onLogout, supabase }) {
           <Card value={reading.length} label="Artikel Dibaca" note="Artikel yang ditandai selesai" />
           <Card value={pct(quizAverage)} label="Rata-rata Quiz" note={`${validQuiz.length} kuis artikel telah dikerjakan`} />
         </div>
+
+        <section style={{ background: "#fff", borderRadius: 14, padding: 22, border: "1px solid #e8e9ed", marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "baseline", flexWrap: "wrap" }}><div><h3 style={{ fontSize: 17, color: C.navy, margin: 0 }}>Aktivitas Belajar Terbaru</h3><p style={{ color: "#9197a2", fontSize: 12, margin: "5px 0 0" }}>Buka kembali artikel atau lanjutkan latihanmu.</p></div><span style={{ color: C.sage, fontWeight: 800, fontSize: 13 }}>{reading.length} artikel</span></div>
+          {reading.length === 0 ? <div style={{ color: "#9197a2", fontSize: 13, padding: "22px 0 4px" }}>Belum ada artikel selesai dibaca. Pilih artikel dari Newsroom untuk memulai.</div> : <div style={{ display: "grid", gap: 1, marginTop: 16 }}>{reading.slice(0, 5).map(row => { const article = Array.isArray(row.articles) ? row.articles[0] : row.articles; const hasQuiz = row.quiz_total > 0; return <a key={row.article_id} href={`/article/${encodeURIComponent(row.article_id)}`} style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", padding: "13px 0", borderTop: "1px solid #edf0f2", color: "inherit", textDecoration: "none" }}><div><strong style={{ color: C.navy, fontSize: 13 }}>{article?.title || `Artikel Level ${row.article_level}`}</strong><div style={{ color: "#747b88", fontSize: 11, marginTop: 4 }}>{article?.topics || `Level ${row.article_level}`} · {new Date(row.completed_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</div></div><span style={{ color: hasQuiz ? C.sage : "#747b88", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>{hasQuiz ? `${row.quiz_score}/${row.quiz_total} quiz` : "Selesai baca"}</span></a>; })}</div>}
+        </section>
 
         <VocabChart common={chartData.common} awl={chartData.awl} />
 

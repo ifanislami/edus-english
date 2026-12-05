@@ -1889,12 +1889,10 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
     <div className={dk?"news-shell news-dark":"news-shell"}>
       <nav className="news-topicbar" aria-label="Kategori berita">
         <div className="news-topicbar-inner">
-          <button className={cat==="all"?"active":""} onClick={()=>setCat("all")}>Latest</button>
-          <button className={cat==="Saintek"?"active":""} onClick={()=>setCat(cat==="Saintek"?"all":"Saintek")}>Saintek</button>
-          <button className={cat==="Soshum"?"active":""} onClick={()=>setCat(cat==="Soshum"?"all":"Soshum")}>Soshum</button>
-          <TopikDropdown cat={cat} setCat={setCat} dark={dk}/>
+          <button className={cat==="all"?"active":""} onClick={()=>setCat("all")}>Terbaru</button>
+          {ARTICLE_TOPICS.map(topic=><button key={topic} className={cat===topic?"active":""} onClick={()=>setCat(topic)}>{topic}</button>)}
           <div className="news-topic-actions">
-            <button onClick={()=>setDark(d=>!d)} aria-label="Ganti tema">{dk?"Light":"Dark"}</button>
+            <button onClick={()=>setDark(d=>!d)} aria-label="Ganti tema">{dk?"Tema terang":"Tema gelap"}</button>
             {isAdmin&&<button onClick={()=>setShowAdmin(true)}>Admin</button>}
           </div>
         </div>
@@ -1903,32 +1901,32 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       <main className="news-main">
         <div className="news-filter-row">
           <div className="news-levels" aria-label="Filter level">
-            <span>Reading level</span>
-            {[["all","All"],["1","Level 1"],["2","Level 2"],["3","Level 3"]].map(([val,label])=>(
+            <span>Level membaca</span>
+            {[["all","Semua"],["1","Level 1"],["2","Level 2"],["3","Level 3"]].map(([val,label])=>(
               <button key={val} className={levelFilter===val?"active":""} onClick={()=>setLevelFilter(val)}>{label}</button>
             ))}
           </div>
-          <span className="news-count">{filt.length} articles</span>
+          <span className="news-count">{filt.length} artikel</span>
         </div>
 
         {sheetsStatus==="loading"&&filt.length===0&&<ArticleSkeleton dark={dk}/>}
-        {filt.length===0&&sheetsStatus!=="loading"&&<div className="news-empty"><strong>No stories found.</strong><span>Coba kategori atau level lain.</span></div>}
+        {filt.length===0&&sheetsStatus!=="loading"&&<div className="news-empty"><strong>Belum ada artikel yang cocok.</strong><span>Pilih topik atau level lain.</span></div>}
 
         {lead&&<section className="news-lead-grid" aria-label="Top stories">
-          <article className="news-lead" onClick={()=>handleArticleClick(lead)}>
-            <div className="news-image"><img src={lead.image} onError={handleArticleImageFallback} alt=""/></div>
+          <a className="news-lead news-card-link" href={articlePath(lead.id)} onClick={e=>{e.preventDefault();handleArticleClick(lead);}}>
+            <div className="news-image"><img src={lead.image} onError={handleArticleImageFallback} alt={lead.title}/></div>
             <div className="news-story-label"><span>{lead.topics}</span><b>Level {lead.level}</b></div>
             <h2>{lead.title}</h2>
             <p>{lead.body.split("\n\n")[0]}</p>
             <div className="news-meta">{meta(lead)}</div>
-          </article>
+          </a>
           <div className="news-supporting">
-            {supporting.map(a=><article key={a.id} onClick={()=>handleArticleClick(a)}>
-              <div className="news-supporting-image"><img src={a.image} onError={handleArticleImageFallback} alt=""/></div>
+            {supporting.map(a=><a className="news-card-link" key={a.id} href={articlePath(a.id)} onClick={e=>{e.preventDefault();handleArticleClick(a);}}>
+              <div className="news-supporting-image"><img src={a.image} onError={handleArticleImageFallback} alt={a.title}/></div>
               <div className="news-story-label"><span>{a.topics}</span><b>Level {a.level}</b></div>
               <h3>{a.title}</h3>
               <div className="news-meta">{meta(a)}</div>
-            </article>)}
+            </a>)}
           </div>
         </section>}
 
@@ -1938,15 +1936,15 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
             <div className="news-feed">
               {latest.map(a=>{
                 const vc=gv(a.id).length,qc=gq(a.id).length;
-                return <article key={a.id} onClick={()=>handleArticleClick(a)}>
+                return <a className="news-card-link" key={a.id} href={articlePath(a.id)} onClick={e=>{e.preventDefault();handleArticleClick(a);}}>
                   <div className="news-feed-copy">
                     <div className="news-story-label"><span>{a.topics}</span><b>Level {a.level}</b></div>
                     <h3>{a.title}</h3>
                     <p>{a.body.split("\n\n")[0]}</p>
                     <div className="news-meta">{meta(a)} · {vc} vocab · {qc} questions</div>
                   </div>
-                  {a.image&&<div className="news-feed-image"><img src={a.image} onError={handleArticleImageFallback} alt=""/></div>}
-                </article>;
+                  {a.image&&<div className="news-feed-image"><img src={a.image} onError={handleArticleImageFallback} alt={a.title}/></div>}
+                </a>;
               })}
             </div>
             <aside className="news-guide">
@@ -2020,10 +2018,12 @@ export default function App(){
       .news-levels button.active{border-color:var(--accent);color:var(--ink)}
       .news-count,.news-meta{color:var(--muted);font-size:10px;line-height:1.5;letter-spacing:.025em}
       .news-lead-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.8fr);gap:36px;padding:28px 0 38px;border-bottom:2px solid var(--ink)}
-      .news-lead,.news-supporting article,.news-feed article{cursor:pointer}
+      .news-lead,.news-supporting .news-card-link,.news-feed .news-card-link{cursor:pointer}
+      .news-card-link{display:block;color:inherit;text-decoration:none}
       .news-image{aspect-ratio:16/9;overflow:hidden;background:var(--soft-rule);margin-bottom:18px}
       .news-image img,.news-supporting-image img,.news-feed-image img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s ease,filter .2s}
-      .news-lead:hover img,.news-supporting article:hover img,.news-feed article:hover img{transform:scale(1.018)}
+      .news-lead:hover img,.news-supporting .news-card-link:hover img,.news-feed .news-card-link:hover img{transform:scale(1.018)}
+      .news-card-link:focus-visible,.site-brand:focus-visible{outline:3px solid #F39C12;outline-offset:4px}
       .news-dark .news-image img,.news-dark .news-supporting-image img,.news-dark .news-feed-image img{filter:brightness(.78) saturate(.8)}
       .news-story-label{display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:10px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
       .news-story-label span{color:var(--accent)}
@@ -2031,7 +2031,7 @@ export default function App(){
       .news-lead h2{font-family:'DM Serif Display',serif;font-size:clamp(32px,4.2vw,54px);font-weight:400;line-height:1.01;letter-spacing:-.025em;margin-bottom:12px;max-width:850px}
       .news-lead p{font-family:'Source Serif 4',serif;color:var(--muted);font-size:15px;line-height:1.55;margin-bottom:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       .news-supporting{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:26px}
-      .news-supporting article+article{border-top:1px solid var(--rule);padding-top:26px}
+      .news-supporting .news-card-link+.news-card-link{border-top:1px solid var(--rule);padding-top:26px}
       .news-supporting-image{aspect-ratio:16/8;overflow:hidden;background:var(--soft-rule);margin-bottom:13px}
       .news-supporting h3,.news-feed h3{font-family:'DM Serif Display',serif;font-weight:400;letter-spacing:-.012em}
       .news-supporting h3{font-size:24px;line-height:1.08;margin-bottom:10px}
@@ -2039,7 +2039,7 @@ export default function App(){
       .news-section-heading span{font:400 28px 'DM Serif Display',serif}
       .news-section-heading small{color:var(--muted);font-size:11px}
       .news-latest-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:48px}
-      .news-feed article{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:24px;padding:22px 0;border-bottom:1px solid var(--soft-rule)}
+      .news-feed .news-card-link{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:24px;padding:22px 0;border-bottom:1px solid var(--soft-rule)}
       .news-feed h3{font-size:25px;line-height:1.08;margin:0 0 7px}
       .news-feed p{font-family:'Source Serif 4',serif;color:var(--muted);font-size:13px;line-height:1.5;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       .news-feed-image{aspect-ratio:4/3;overflow:hidden;background:var(--soft-rule);order:2}
@@ -2135,9 +2135,9 @@ export default function App(){
           </div>
 
           {/* Brand name */}
-          <div className="site-brand" onClick={()=>navigateTo("reading")}>
+          <a className="site-brand" href="/" onClick={e=>{e.preventDefault();navigateTo("reading");}} aria-label="Tumbuh Academy, beranda">
             <span className="site-brand-name">Tumbuh<span style={{color:"#e77a49"}}>Academy</span></span>
-          </div>
+          </a>
 
           {/* Nav */}
           <div className="site-nav" aria-label="Navigasi utama">

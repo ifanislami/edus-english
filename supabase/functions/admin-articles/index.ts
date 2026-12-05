@@ -83,7 +83,26 @@ Deno.serve(async (req) => {
       return json(out);
     }
 
+    if (x.operation === "create") {
+      if (typeof x.article?.id !== "string" || !/^manual-[0-9a-f-]{36}$/i.test(x.article.id)) {
+        return json({ error: "ID artikel baru tidak valid. Muat ulang halaman admin." }, { status: 400 });
+      }
+      const article = await admin.from("articles").insert({ ...x.article, topics: normalizeTopic(x.article?.topics) });
+      if (article.error) throw article.error;
+      try {
+        if (x.vocabulary?.length) { const result = await admin.from("article_vocabulary").insert(x.vocabulary); if (result.error) throw result.error; }
+        if (x.quizzes?.length) { const result = await admin.from("article_quizzes").insert(x.quizzes); if (result.error) throw result.error; }
+      } catch (error) {
+        await admin.from("articles").delete().eq("id", x.article.id);
+        throw error;
+      }
+      return json({ ok: true });
+    }
+
     if (x.operation === "upsert") {
+      if (/^A\d+(?:\.\d+)?e\+\d+$/i.test(x.article?.id || "")) {
+        return json({ error: "ID artikel lama tidak aman. Muat ulang halaman admin sebelum membuat artikel baru." }, { status: 409 });
+      }
       const article = await admin.from("articles").upsert({ ...x.article, topics: normalizeTopic(x.article?.topics) }, { onConflict: "id" });
       if (article.error) throw article.error;
       const oldVocabulary = await admin.from("article_vocabulary").delete().eq("article_id", x.article.id);

@@ -4,6 +4,9 @@
   "installCommand": "rm -rf node_modules && npm install",
   "rewrites": [
     { "source": "/admin", "destination": "/index.html" },
-    { "source": "/article/:path*", "destination": "/index.html" }
+    { "source": "/article/:path*", "destination": "/index.html" },
+    { "source": "/profile", "destination": "/index.html" },
+    { "source": "/vocab", "destination": "/index.html" },
+    { "source": "/login", "destination": "/index.html" }
   ]
 }

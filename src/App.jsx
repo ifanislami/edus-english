@@ -1346,6 +1346,20 @@ function articlePath(articleId){
   return `/article/${encodeURIComponent(articleId)}`;
 }
 
+function moduleFromPath(pathname=window.location.pathname){
+  if(pathname === "/profile" || pathname === "/profile/") return "profile";
+  if(pathname === "/vocab" || pathname === "/vocab/") return "vocab";
+  if(pathname === "/login" || pathname === "/login/") return "login";
+  return "reading";
+}
+
+function modulePath(module){
+  if(module === "profile") return "/profile";
+  if(module === "vocab") return "/vocab";
+  if(module === "login") return "/login";
+  return "/";
+}
+
 function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   console.log("🔵 ReadingModule mounted");
   console.log("supabase:", supabase);
@@ -1944,7 +1958,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
 // ═══════════════════════════════════════
 export default function App(){
   const [currentUser, setCurrentUser] = useState(null);
-  const initialModule = new URLSearchParams(window.location.search).get("next") === "profile" ? "profile" : "reading";
+  const initialModule = new URLSearchParams(window.location.search).get("next") === "profile" ? "profile" : moduleFromPath();
   const [mod, setMod] = useState(initialModule); // vocab | reading | login | profile
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const isAdmin = currentUser?.email?.toLowerCase() === ADMIN_EMAIL;
@@ -2042,7 +2056,9 @@ export default function App(){
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
         setCurrentUser(data.session.user);
-        setMod(initialModule);
+        const activeModule = moduleFromPath();
+        setMod(activeModule === "login" ? "reading" : activeModule);
+        if (activeModule === "login") window.history.replaceState({}, document.title, "/");
       }
       setSessionLoaded(true);
     });
@@ -2050,10 +2066,12 @@ export default function App(){
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
         setCurrentUser(session.user);
-        setMod(initialModule);
+        const activeModule = moduleFromPath();
+        setMod(activeModule === "login" ? "reading" : activeModule);
         // Supabase has persisted the session; remove tokens from the URL.
         if (window.location.hash) {
-          window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+          const path = activeModule === "login" ? "/" : `${window.location.pathname}${window.location.search}`;
+          window.history.replaceState({}, document.title, path);
         }
       } else {
         setCurrentUser(null);
@@ -2062,10 +2080,23 @@ export default function App(){
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    const syncModuleWithUrl = () => setMod(moduleFromPath());
+    window.addEventListener("popstate", syncModuleWithUrl);
+    return () => window.removeEventListener("popstate", syncModuleWithUrl);
+  }, []);
+
+  const navigateTo = (module, { replace=false } = {}) => {
+    const path = modulePath(module);
+    const method = replace ? "replaceState" : "pushState";
+    window.history[method]({}, "", path);
+    setMod(module);
+  };
+
   const handleLogout = async () => {
     if (supabase) await supabase.auth.signOut();
     setCurrentUser(null);
-    setMod("reading");
+    navigateTo("reading", { replace:true });
   };
 
   const Header = () => {
@@ -2078,7 +2109,7 @@ export default function App(){
       <div className="site-header">
         <div className="site-header-inner">
           {/* Home icon logo */}
-          <div onClick={()=>setMod("reading")} title="Beranda" style={{display:"none",alignItems:"center",padding:"14px 8px",cursor:"pointer",flexShrink:0}}>
+          <div onClick={()=>navigateTo("reading")} title="Beranda" style={{display:"none",alignItems:"center",padding:"14px 8px",cursor:"pointer",flexShrink:0}}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={mod==="reading"?"#fff":"rgba(255,255,255,0.45)"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z"/>
               <polyline points="9 21 9 12 15 12 15 21"/>
@@ -2086,27 +2117,27 @@ export default function App(){
           </div>
 
           {/* Brand name */}
-          <div className="site-brand" onClick={()=>setMod("reading")}>
+          <div className="site-brand" onClick={()=>navigateTo("reading")}>
             <span className="site-brand-name">Tumbuh<span style={{color:"#e77a49"}}>Academy</span></span>
           </div>
 
           {/* Nav */}
           <div className="site-nav" aria-label="Navigasi utama">
-            <button onClick={()=>setMod("vocab")} style={navStyle(mod==="vocab")}>Vocab</button>
-            <button onClick={()=>setMod("reading")} style={navStyle(mod==="reading")}>Newsroom</button>
+            <button onClick={()=>navigateTo("vocab")} style={navStyle(mod==="vocab")}>Vocab</button>
+            <button onClick={()=>navigateTo("reading")} style={navStyle(mod==="reading")}>Newsroom</button>
           </div>
 
           {/* Auth area — name only, no Keluar button */}
           <div className="site-auth">
             {currentUser ? (
-              <button onClick={()=>setMod("profile")} style={{background:"none",border:"none",padding:"8px 10px",color:mod==="profile"?"#fff":"rgba(255,255,255,0.6)",fontFamily:"'DM Sans',sans-serif",fontSize:"0.82rem",cursor:"pointer",borderBottom:mod==="profile"?"3px solid #F39C12":"3px solid transparent",transition:"all .15s",whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:7}}>
+              <button onClick={()=>navigateTo("profile")} style={{background:"none",border:"none",padding:"8px 10px",color:mod==="profile"?"#fff":"rgba(255,255,255,0.6)",fontFamily:"'DM Sans',sans-serif",fontSize:"0.82rem",cursor:"pointer",borderBottom:mod==="profile"?"3px solid #F39C12":"3px solid transparent",transition:"all .15s",whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:7}}>
                 <div style={{width:26,height:26,borderRadius:"50%",background:"rgba(243,156,18,0.2)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:"#F39C12",fontWeight:700,flexShrink:0}}>
                   {(currentUser.user_metadata?.name||currentUser.email||"?")[0].toUpperCase()}
                 </div>
                 <span className="site-profile-name">{currentUser.user_metadata?.name || currentUser.email?.split("@")[0] || "Profil"}</span>
               </button>
             ) : (
-              <button onClick={()=>setMod("login")} style={{background:"#e77a49",border:"none",padding:"8px 17px",color:"#fff",fontFamily:"'DM Sans',sans-serif",fontSize:"0.75rem",fontWeight:700,cursor:"pointer",borderRadius:2,whiteSpace:"nowrap",transition:"all .15s",textTransform:"uppercase",letterSpacing:".06em"}}
+              <button onClick={()=>navigateTo("login")} style={{background:"#e77a49",border:"none",padding:"8px 17px",color:"#fff",fontFamily:"'DM Sans',sans-serif",fontSize:"0.75rem",fontWeight:700,cursor:"pointer",borderRadius:2,whiteSpace:"nowrap",transition:"all .15s",textTransform:"uppercase",letterSpacing:".06em"}}
                 onMouseEnter={e=>e.currentTarget.style.background="#c65d2e"}
                 onMouseLeave={e=>e.currentTarget.style.background="#e77a49"}>
                 Masuk
@@ -2127,7 +2158,7 @@ export default function App(){
       <div>
         <Header />
         <LoginPage
-          onLoginSuccess={(u) => { setCurrentUser(u); setMod("reading"); }}
+          onLoginSuccess={(u) => { setCurrentUser(u); navigateTo("reading", { replace:true }); }}
           supabase={supabase}
         />
       </div>
@@ -2136,6 +2167,10 @@ export default function App(){
 
   if (requestedAdmin && !currentUser) {
     return <div><Header /><LoginPage onLoginSuccess={(u) => { setCurrentUser(u); }} supabase={supabase} /></div>;
+  }
+
+  if (mod === "profile" && !currentUser) {
+    return <div><Header /><LoginPage onLoginSuccess={(u) => { setCurrentUser(u); navigateTo("profile", { replace:true }); }} supabase={supabase} /></div>;
   }
 
   if (requestedAdmin && !isAdmin) {

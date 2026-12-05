@@ -15,6 +15,7 @@ const sources = {
     name: "Republika",
     level: "1",
     feed: "https://www.republika.co.id/rss/",
+    editorialFilter: "public-affairs",
   },
   "sciencealert-l2": {
     name: "ScienceAlert",
@@ -25,6 +26,7 @@ const sources = {
     name: "Republika",
     level: "2",
     feed: "https://www.republika.co.id/rss/",
+    editorialFilter: "public-affairs",
   },
   "sciencealert-l1": {
     name: "ScienceAlert",
@@ -34,7 +36,7 @@ const sources = {
   "dw-l2": {
     name: "DW Indonesia",
     level: "2",
-    feed: "https://rss.dw.com/xml/rss-id-all",
+    feed: "https://rss.dw.com/xml/rss-en-all",
   },
 };
 
@@ -122,7 +124,18 @@ async function callIngest(body) {
   return payload;
 }
 
-async function getFeedItem(source, usedUrls) {
+const REPUBLIKA_EXCLUDED = /\b(advertorial|advertising|promo|promosi|diskon|cashback|giveaway|sponsored|brand|produk|belanja|kuliner|resep|fashion|seleb|artis|zodiak|otomotif|properti)\b/i;
+const REPUBLIKA_PUBLIC_AFFAIRS = /\b(hukum|pengadilan|kejaksaan|kejaksaan agung|jaksa|mahkamah|kpk|kepolisian|polisi|korupsi|tersangka|terdakwa|vonis|sidang|pidana|peradilan|uu\b|undang-undang|peraturan|ekonomi|bisnis|pasar|rupiah|saham|bank|pajak|inflasi|harga|perdagangan|investasi|umkm|fiskal|apbn|bursa|ekspor|impor|politik|pemerintah|presiden|dpr|parlemen|pilkada|pemilu|partai|menteri|kabinet|diplomasi|kebijakan|gubernur|bupati|wali kota)\b/i;
+const REPUBLIKA_VIRAL_SIGNAL = /\b(viral|heboh|ramai|sorotan|menuai perhatian|jadi perhatian|hangat dibicarakan|trending|reaksi publik|kontroversi)\b/i;
+const REPUBLIKA_HIGH_IMPACT = /\b(putusan|putusan mk|vonis|penangkapan|korupsi|pemilu|pilkada|reshuffle|kenaikan|penurunan|inflasi|rupiah|apbn|pajak|krisis|kebijakan baru)\b/i;
+
+function republikaScore(item) {
+  const text = `${item.title} ${item.summary}`;
+  if (REPUBLIKA_EXCLUDED.test(text) || !REPUBLIKA_PUBLIC_AFFAIRS.test(text)) return -1;
+  return (REPUBLIKA_VIRAL_SIGNAL.test(text) ? 30 : 0) + (REPUBLIKA_HIGH_IMPACT.test(text) ? 15 : 0);
+}
+
+async function getFeedItems(source, usedUrls) {
   console.log(`Fetching RSS from ${source.name}`);
   const response = await fetchWithTimeout(
     source.feed,
@@ -136,7 +149,7 @@ async function getFeedItem(source, usedUrls) {
   if (!response.ok) throw new Error(`${source.name} feed failed: ${response.status}`);
 
   const xml = await response.text();
-  const items = [...xml.matchAll(/<item[\s\S]*?<\/item>/gi)]
+  let items = [...xml.matchAll(/<item[\s\S]*?<\/item>/gi)]
     .map((match) => {
       const item = match[0];
       return {
@@ -148,8 +161,17 @@ async function getFeedItem(source, usedUrls) {
     })
     .filter((item) => item.title && item.url && item.summary && !usedUrls.has(item.url));
 
+  if (source.editorialFilter === "public-affairs") {
+    const eligible = items
+      .map((item, index) => ({ item, index, score: republikaScore(item) }))
+      .filter(({ score }) => score >= 0)
+      .sort((a, b) => b.score - a.score || a.index - b.index);
+    console.log(`Republika: ${eligible.length}/${items.length} candidates passed law/economy/politics filter`);
+    items = eligible.map(({ item }) => item);
+  }
+
   if (!items.length) throw new Error(`No new ${source.name} RSS item found`);
-  return items[0];
+  return items;
 }
 
 function paragraphs(text) {
@@ -407,10 +429,21 @@ if (preparation.skipped) {
   process.exit(0);
 }
 
-const item = preparation.item || await getFeedItem(source, new Set(preparation.usedUrls || []));
-const document = await fetchSourceDocument(item);
-item.summary = item.summary === "Existing article refresh" ? document.text.slice(0, 500) : item.summary;
-const draft = await generateLearningArticle(source, item, document);
-item.imageUrl = await findArticleImage(item, draft, document);
-const result = await callIngest({ operation: replaceToday ? "replace" : "ingest", crawl, item, draft, articleId: preparation.articleId });
-console.log(JSON.stringify(result));
+const items = preparation.item ? [preparation.item] : await getFeedItems(source, new Set(preparation.usedUrls || []));
+let lastSafetyError;
+for (const item of items.slice(0, 5)) {
+  try {
+    const document = await fetchSourceDocument(item);
+    item.summary = item.summary === "Existing article refresh" ? document.text.slice(0, 500) : item.summary;
+    const draft = await generateLearningArticle(source, item, document);
+    item.imageUrl = await findArticleImage(item, draft, document);
+    const result = await callIngest({ operation: replaceToday ? "replace" : "ingest", crawl, item, draft, articleId: preparation.articleId });
+    console.log(JSON.stringify(result));
+    process.exit(0);
+  } catch (error) {
+    if (!String(error?.message || error).includes("data_inspection_failed")) throw error;
+    lastSafetyError = error;
+    console.warn(`Skipping Qwen-rejected source: ${item.url}`);
+  }
+}
+throw lastSafetyError || new Error(`No usable ${source.name} RSS item found`);

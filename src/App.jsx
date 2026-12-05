@@ -1575,7 +1575,6 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const filt=useMemo(()=>{
     let f=cat==="all"?articles:articles.filter(a=>a.topics.toLowerCase().includes(cat.toLowerCase()));
     if(levelFilter!=="all") f=f.filter(a=>a.level===levelFilter);
-    f=f.filter(a=>!completedIds.has(a.id)); // hide articles whose quiz is already answered — they live in profile history instead
     // Sort by date descending (newest first)
     f=[...f].sort((a,b)=>{
       const da=a.date?new Date(a.date):new Date(0);
@@ -1884,13 +1883,14 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const lead=filt[0];
   const supporting=filt.slice(1,3);
   const latest=filt.slice(3);
-  const meta=(a)=>`${getSourceName(a.source)} · ${a.date?String(a.date).split("T")[0]+" · ":""}${readingMinutes(a.word_count,a.body)} min read`;
+  const meta=(a)=>`${getSourceName(a.source)} · ${a.date?String(a.date).split("T")[0]+" · ":""}${readingMinutes(a.word_count,a.body)} menit baca${completedIds.has(a.id)?" · Quiz selesai":""}`;
+  const openStory=(event,article)=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();handleArticleClick(article);};
   return(
     <div className={dk?"news-shell news-dark":"news-shell"}>
       <nav className="news-topicbar" aria-label="Kategori berita">
         <div className="news-topicbar-inner">
-          <button className={cat==="all"?"active":""} onClick={()=>setCat("all")}>Terbaru</button>
-          {ARTICLE_TOPICS.map(topic=><button key={topic} className={cat===topic?"active":""} onClick={()=>setCat(topic)}>{topic}</button>)}
+          <button aria-pressed={cat==="all"} className={cat==="all"?"active":""} onClick={()=>setCat("all")}>Terbaru</button>
+          {ARTICLE_TOPICS.map(topic=><button key={topic} aria-pressed={cat===topic} className={cat===topic?"active":""} onClick={()=>setCat(topic)}>{topic}</button>)}
           <div className="news-topic-actions">
             <button onClick={()=>setDark(d=>!d)} aria-label="Ganti tema">{dk?"Tema terang":"Tema gelap"}</button>
             {isAdmin&&<button onClick={()=>setShowAdmin(true)}>Admin</button>}
@@ -1899,30 +1899,31 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       </nav>
 
       <main className="news-main">
+        <p className="news-scroll-hint">Geser daftar topik untuk melihat pilihan lainnya.</p>
         <div className="news-filter-row">
           <div className="news-levels" aria-label="Filter level">
             <span>Level membaca</span>
             {[["all","Semua"],["1","Level 1"],["2","Level 2"],["3","Level 3"]].map(([val,label])=>(
-              <button key={val} className={levelFilter===val?"active":""} onClick={()=>setLevelFilter(val)}>{label}</button>
+              <button key={val} aria-pressed={levelFilter===val} className={levelFilter===val?"active":""} onClick={()=>setLevelFilter(val)}>{label}</button>
             ))}
           </div>
           <span className="news-count">{filt.length} artikel</span>
         </div>
 
         {sheetsStatus==="loading"&&filt.length===0&&<ArticleSkeleton dark={dk}/>}
-        {filt.length===0&&sheetsStatus!=="loading"&&<div className="news-empty"><strong>Belum ada artikel yang cocok.</strong><span>Pilih topik atau level lain.</span></div>}
+        {filt.length===0&&sheetsStatus!=="loading"&&<div className="news-empty"><strong>Belum ada artikel yang cocok.</strong><span>Pilih topik atau level lain.</span><button onClick={()=>{setCat("all");setLevelFilter("all");}}>Tampilkan semua artikel</button></div>}
 
         {lead&&<section className="news-lead-grid" aria-label="Top stories">
-          <a className="news-lead news-card-link" href={articlePath(lead.id)} onClick={e=>{e.preventDefault();handleArticleClick(lead);}}>
-            <div className="news-image"><img src={lead.image} onError={handleArticleImageFallback} alt={lead.title}/></div>
+          <a className="news-lead news-card-link" href={articlePath(lead.id)} onClick={e=>openStory(e,lead)}>
+            <div className="news-image"><img src={lead.image} onError={handleArticleImageFallback} alt=""/></div>
             <div className="news-story-label"><span>{lead.topics}</span><b>Level {lead.level}</b></div>
             <h2>{lead.title}</h2>
             <p>{lead.body.split("\n\n")[0]}</p>
             <div className="news-meta">{meta(lead)}</div>
           </a>
           <div className="news-supporting">
-            {supporting.map(a=><a className="news-card-link" key={a.id} href={articlePath(a.id)} onClick={e=>{e.preventDefault();handleArticleClick(a);}}>
-              <div className="news-supporting-image"><img src={a.image} onError={handleArticleImageFallback} alt={a.title}/></div>
+            {supporting.map(a=><a className="news-card-link" key={a.id} href={articlePath(a.id)} onClick={e=>openStory(e,a)}>
+              <div className="news-supporting-image"><img src={a.image} onError={handleArticleImageFallback} alt=""/></div>
               <div className="news-story-label"><span>{a.topics}</span><b>Level {a.level}</b></div>
               <h3>{a.title}</h3>
               <div className="news-meta">{meta(a)}</div>
@@ -1930,37 +1931,36 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
           </div>
         </section>}
 
-        {latest.length>0&&<section className="news-latest">
-          <div className="news-section-heading"><span>Latest lessons</span><small>News selected for English learners</small></div>
+        {lead&&<section className="news-latest">
+          <div className="news-section-heading"><span>Artikel lainnya</span><small>Berita pilihan untuk belajar bahasa Inggris</small></div>
           <div className="news-latest-layout">
             <div className="news-feed">
               {latest.map(a=>{
                 const vc=gv(a.id).length,qc=gq(a.id).length;
-                return <a className="news-card-link" key={a.id} href={articlePath(a.id)} onClick={e=>{e.preventDefault();handleArticleClick(a);}}>
+                return <a className="news-card-link" key={a.id} href={articlePath(a.id)} onClick={e=>openStory(e,a)}>
                   <div className="news-feed-copy">
                     <div className="news-story-label"><span>{a.topics}</span><b>Level {a.level}</b></div>
                     <h3>{a.title}</h3>
                     <p>{a.body.split("\n\n")[0]}</p>
-                    <div className="news-meta">{meta(a)} · {vc} vocab · {qc} questions</div>
+                    <div className="news-meta">{meta(a)} · {vc} kosakata · {qc} soal</div>
                   </div>
-                  {a.image&&<div className="news-feed-image"><img src={a.image} onError={handleArticleImageFallback} alt={a.title}/></div>}
+                  {a.image&&<div className="news-feed-image"><img src={a.image} onError={handleArticleImageFallback} alt=""/></div>}
                 </a>;
               })}
             </div>
             <aside className="news-guide">
-              <span className="news-aside-kicker">Choose your level</span>
-              <h3>One newsroom, three reading depths.</h3>
+              <h3>Pilih level membaca</h3>
               <dl>
-                <div><dt>01</dt><dd><strong>Level 1</strong><span>Short sentences and explicit facts.</span></dd></div>
-                <div><dt>02</dt><dd><strong>Level 2</strong><span>Cause, effect, and broader context.</span></dd></div>
-                <div><dt>03</dt><dd><strong>Level 3</strong><span>Nuance, inference, and argument.</span></dd></div>
+                <div><dt>1</dt><dd><strong>Level 1</strong><span>Kalimat sederhana dan fakta yang jelas.</span></dd></div>
+                <div><dt>2</dt><dd><strong>Level 2</strong><span>Sebab, akibat, dan konteks yang lebih luas.</span></dd></div>
+                <div><dt>3</dt><dd><strong>Level 3</strong><span>Nuansa, kesimpulan, dan argumentasi.</span></dd></div>
               </dl>
             </aside>
           </div>
         </section>}
 
         <section className="news-audio">
-          <div className="news-section-heading"><span>Listen & learn</span><small>Podcast buku pilihan dalam Bahasa Indonesia</small></div>
+          <div className="news-section-heading"><span>Dengar dan belajar</span><small>Podcast buku pilihan dalam Bahasa Indonesia</small></div>
           <PodcastSlider dark={dk} onSeeMore={()=>setShowPodcast(true)}/>
         </section>
       </main>
@@ -2011,6 +2011,7 @@ export default function App(){
       .news-topic-actions{margin-left:auto;display:flex;align-items:center}
       .news-topic-actions button{padding-inline:10px;text-transform:uppercase;font-size:10px;letter-spacing:.1em}
       .news-main{max-width:1180px;margin:0 auto;padding:0 28px 80px}
+      .news-scroll-hint{display:none;color:var(--muted);font-size:11px;padding-top:10px}
       .news-filter-row{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--rule)}
       .news-levels{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
       .news-levels>span{margin-right:12px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
@@ -2054,14 +2055,14 @@ export default function App(){
       .news-empty{padding:80px 0;border-bottom:2px solid var(--ink);display:flex;flex-direction:column;gap:7px;text-align:center;color:var(--muted)}
       .news-empty strong{font:400 30px 'DM Serif Display',serif;color:var(--ink)}
       @media(max-width:820px){
-        .news-topicbar{top:48px;overflow-x:auto}.news-topicbar-inner{padding:0 20px;min-width:max-content}.news-main{padding:0 20px 64px}
-        .news-lead-grid{grid-template-columns:1fr;gap:28px}.news-supporting{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}.news-supporting article+article{border-top:0;padding-top:0;border-left:1px solid var(--rule);padding-left:20px}
-        .news-latest-layout{grid-template-columns:1fr}.news-guide{position:static;margin-top:0}.news-feed article{grid-template-columns:minmax(0,1fr) 150px}.news-section-heading small{display:none}
+        .news-topicbar{top:48px;overflow-x:auto}.news-topicbar-inner{padding:0 20px;min-width:max-content}.news-main{padding:0 20px 64px}.news-scroll-hint{display:block}
+        .news-lead-grid{grid-template-columns:1fr;gap:28px}.news-supporting{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}.news-supporting .news-card-link+.news-card-link{border-top:0;padding-top:0;border-left:1px solid var(--rule);padding-left:20px}
+        .news-latest-layout{grid-template-columns:1fr}.news-guide{position:static;margin-top:0}.news-feed .news-card-link{grid-template-columns:minmax(0,1fr) 150px}.news-section-heading small{display:none}
       }
       @media(max-width:560px){
         .news-filter-row{align-items:flex-start;padding:12px 0}.news-levels>span{width:100%;margin-bottom:2px}.news-count{display:none}
-        .news-supporting{grid-template-columns:1fr}.news-supporting article+article{border-left:0;padding-left:0;border-top:1px solid var(--rule);padding-top:22px}
-        .news-supporting-image{aspect-ratio:16/9}.news-feed article{grid-template-columns:minmax(0,1fr) 104px;gap:15px}.news-feed h3{font-size:21px}.news-feed p{display:none}.news-feed-image{aspect-ratio:1/1}.news-meta{font-size:9px}.news-section-heading span{font-size:25px}
+        .news-supporting{grid-template-columns:1fr}.news-supporting .news-card-link+.news-card-link{border-left:0;padding-left:0;border-top:1px solid var(--rule);padding-top:22px}
+        .news-supporting-image{aspect-ratio:16/9}.news-feed .news-card-link{grid-template-columns:minmax(0,1fr) 104px;gap:15px}.news-feed h3{font-size:21px}.news-feed p{display:none}.news-feed-image{aspect-ratio:1/1}.news-meta{font-size:9px}.news-section-heading span{font-size:25px}
       }
     `;
     document.head.appendChild(s);

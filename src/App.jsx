@@ -1384,6 +1384,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [readingResult, setReadingResult] = useState(null);
   const [readingSaveStatus, setReadingSaveStatus] = useState("idle");
+  const [readingSaveError, setReadingSaveError] = useState("");
   const [langMode, setLangMode] = useState("en"); // "en"|"id" body language toggle
   const [featuredIds, setFeaturedIds] = useState(new Set(["A1","A2","A3"])); // Featured top articles
   const [levelFilter, setLevelFilter] = useState("all"); // Level filter 1/2/3/4/all
@@ -1401,7 +1402,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   }, [supabase, currentUser]);
 
   const handleArticleClick = (a) => {
-    setSelArt(a); setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setReadingSaveStatus("idle");
+    setSelArt(a); setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setReadingSaveStatus("idle"); setReadingSaveError("");
     window.history.pushState({articleId:a.id}, "", articlePath(a.id));
   };
 
@@ -1420,7 +1421,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       const article=articles.find(a=>a.id===articleId);
       if(article){
         setSelArt(article);
-        setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setReadingSaveStatus("idle"); setArtTab("read");
+        setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setReadingSaveStatus("idle"); setReadingSaveError(""); setArtTab("read");
       }
     };
     restoreArticleFromUrl();
@@ -1638,13 +1639,14 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
     if (!currentUser) { alert("Masuk terlebih dahulu untuk menyimpan progres membaca."); return false; }
     if (!supabase || !article) return false;
     setReadingSaveStatus("saving");
+    setReadingSaveError("");
     try {
       const vocabCount = gv(article.id).length;
       const quizCount = result ? Object.keys(answers || {}).length : 0;
       const quizScore = result?.score || 0;
       const quizTotal = result?.total || 0;
 
-      const { error } = await supabase.from("reading_progress").upsert({
+      const progress = {
         user_id: currentUser.id,
         article_id: article.id,
         article_level: String(article.level),
@@ -1653,7 +1655,22 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
         quiz_score: quizScore,
         quiz_total: quizTotal,
         completed_at: new Date().toISOString()
-      }, { onConflict: "user_id,article_id" });
+      };
+
+      // Do not rely on a database-specific composite unique constraint for a
+      // normal user action. This also makes the original save and a later quiz
+      // score update work reliably on existing deployments.
+      const { data: existing, error: lookupError } = await supabase
+        .from("reading_progress")
+        .select("article_id")
+        .eq("user_id", currentUser.id)
+        .eq("article_id", article.id)
+        .limit(1);
+      if (lookupError) throw lookupError;
+
+      const { error } = existing?.length
+        ? await supabase.from("reading_progress").update(progress).eq("user_id", currentUser.id).eq("article_id", article.id)
+        : await supabase.from("reading_progress").insert(progress);
 
       if (error) throw error;
       if (quizTotal > 0) setCompletedIds(prev => new Set(prev).add(article.id));
@@ -1662,6 +1679,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
     } catch (err) {
       console.error("Error saving reading progress:", err);
       setReadingSaveStatus("error");
+      setReadingSaveError(err?.message || "Database menolak penyimpanan progres.");
       return false;
     }
   };
@@ -1850,12 +1868,12 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
             <div style={{marginTop:42,paddingTop:26,borderTop:`1px solid ${bdrC}`,textAlign:"center"}}>
               <button onClick={()=>saveReadingProgress()} disabled={readingSaveStatus==="saving"||readingSaveStatus==="saved"} style={{padding:"12px 24px",background:readingSaveStatus==="saved"?"#2d6a4f":"#1a2744",color:"#fff",border:"none",borderRadius:8,fontWeight:700,fontSize:14,cursor:readingSaveStatus==="saved"?"default":"pointer",opacity:readingSaveStatus==="saving" ? .7 : 1}}>{readingSaveStatus==="saving"?"Menyimpan progres...":readingSaveStatus==="saved"?"✓ Tersimpan di My Profile":"✓ Selesai baca"}</button>
               <p style={{fontSize:12,color:txtS,margin:"10px 0 0"}}>Tandai artikel ini selesai. Jika Anda mengerjakan quiz, skor akan tersimpan otomatis.</p>
-              {readingSaveStatus==="error"&&<p style={{fontSize:12,color:"#c1554d",margin:"8px 0 0"}}>Progres belum tersimpan. Silakan coba lagi.</p>}
+              {readingSaveStatus==="error"&&<p style={{fontSize:12,color:"#c1554d",margin:"8px 0 0"}}>Progres belum tersimpan: {readingSaveError || "Silakan coba lagi."}</p>}
             </div>
           </div>}
 
           {artTab==="vocab"&&<VocabPracticeTab vl={vl} dark={dk} C={C} txtP={txtP} bdgBg={bdgBg} bgCard={bgCard} currentUser={currentUser} supabase={supabase} articleId={selArt.id}/>}
-          {artTab==="quiz"&&<ReadingQuiz questions={ql} dark={dk} onAnswersChange={setReadingAns} onSubmit={async(result)=>{setReadingResult(result);setQuizSubmitted(true);await saveReadingProgress({article:selArt,result,answers:result.answers});}} onReset={()=>{setReadingResult(null);setQuizSubmitted(false);setReadingSaveStatus("idle");}}/>}
+          {artTab==="quiz"&&<ReadingQuiz questions={ql} dark={dk} onAnswersChange={setReadingAns} onSubmit={async(result)=>{setReadingResult(result);setQuizSubmitted(true);await saveReadingProgress({article:selArt,result,answers:result.answers});}} onReset={()=>{setReadingResult(null);setQuizSubmitted(false);setReadingSaveStatus("idle");setReadingSaveError("");}}/>}
         </article>
         <TranslatePanel dark={dk} apiKey={GOOGLE_API_KEY}/>
       </div>

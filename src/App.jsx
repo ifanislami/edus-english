@@ -978,7 +978,7 @@ function ReadingQuiz({questions,dark:dk,onAnswersChange,onSubmit,onReset}){
   const submitQuiz=()=>{
     const score=questions.reduce((a,q)=>a+(ans[q.qid]===q.answer?1:0),0);
     setDone(true);
-    if(onSubmit)onSubmit({score,total:questions.length});
+    if(onSubmit)onSubmit({score,total:questions.length,answers:ans});
   };
   const qBg=dk?"#1a1a1a":"#f5f1ea";const qBdr=dk?"#2a2a2a":"#e0d9cd";const qTxt=dk?"#f0ece4":"#1a1a1a";
   const oBg=dk?"#242424":"#fff";const oBdr=dk?"#333":"#d8d3c8";const oClr=dk?"#d4cfc8":"#333";
@@ -1369,6 +1369,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const [readingAns, setReadingAns] = useState({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [readingResult, setReadingResult] = useState(null);
+  const [readingSaveStatus, setReadingSaveStatus] = useState("idle");
   const [langMode, setLangMode] = useState("en"); // "en"|"id" body language toggle
   const [featuredIds, setFeaturedIds] = useState(new Set(["A1","A2","A3"])); // Featured top articles
   const [levelFilter, setLevelFilter] = useState("all"); // Level filter 1/2/3/4/all
@@ -1378,7 +1379,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   // Load which articles this user already finished the quiz for, so they can be hidden from the list
   useEffect(() => {
     if (!supabase || !currentUser) { setCompletedIds(new Set()); return; }
-    supabase.from("reading_progress").select("article_id").eq("user_id", currentUser.id)
+    supabase.from("reading_progress").select("article_id").eq("user_id", currentUser.id).gt("quiz_answered", 0)
       .then(({ data, error }) => {
         if (error) { console.error("Error loading reading progress:", error); return; }
         setCompletedIds(new Set((data || []).map(r => r.article_id)));
@@ -1386,12 +1387,11 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   }, [supabase, currentUser]);
 
   const handleArticleClick = (a) => {
-    setSelArt(a); setReadingAns({}); setQuizSubmitted(false); setReadingResult(null);
+    setSelArt(a); setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setReadingSaveStatus("idle");
     window.history.pushState({articleId:a.id}, "", articlePath(a.id));
   };
 
-  const closeArticle = async () => {
-    await saveReadingProgress();
+  const closeArticle = () => {
     setSelArt(null);
     setArtTab("read");
     window.history.pushState({}, "", "/");
@@ -1406,7 +1406,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       const article=articles.find(a=>a.id===articleId);
       if(article){
         setSelArt(article);
-        setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setArtTab("read");
+        setReadingAns({}); setQuizSubmitted(false); setReadingResult(null); setReadingSaveStatus("idle"); setArtTab("read");
       }
     };
     restoreArticleFromUrl();
@@ -1618,31 +1618,37 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const hintBg=dk?"rgba(201,168,76,0.1)":"#f0ece4";
   const footBg=dk?"#070707":"#1a1a1a";
 
-  // Save reading progress to database — only once the quiz has actually been submitted,
-  // so the article moves into profile history and disappears from the reading list.
-  const saveReadingProgress = async () => {
-    if (!supabase || !currentUser || !selArt || !quizSubmitted || !readingResult) return;
-    if (gq(selArt.id).length === 0) return; // no quiz to answer — nothing to mark as completed
-
+  // A completed reading is saved even without a quiz. A later quiz submission
+  // updates the same row with the score, so every article has one progress row.
+  const saveReadingProgress = async ({ article = selArt, result = readingResult, answers = readingAns } = {}) => {
+    if (!currentUser) { alert("Masuk terlebih dahulu untuk menyimpan progres membaca."); return false; }
+    if (!supabase || !article) return false;
+    setReadingSaveStatus("saving");
     try {
-      const vocabCount = gv(selArt.id).length;
-      const quizCount = Object.keys(readingAns || {}).length;
+      const vocabCount = gv(article.id).length;
+      const quizCount = result ? Object.keys(answers || {}).length : 0;
+      const quizScore = result?.score || 0;
+      const quizTotal = result?.total || 0;
 
       const { error } = await supabase.from("reading_progress").upsert({
         user_id: currentUser.id,
-        article_id: selArt.id,
-        article_level: String(selArt.level),
+        article_id: article.id,
+        article_level: String(article.level),
         vocab_completed: vocabCount,
         quiz_answered: quizCount,
-        quiz_score: readingResult.score,
-        quiz_total: readingResult.total,
+        quiz_score: quizScore,
+        quiz_total: quizTotal,
         completed_at: new Date().toISOString()
       }, { onConflict: "user_id,article_id" });
 
       if (error) throw error;
-      setCompletedIds(prev => new Set(prev).add(selArt.id));
+      if (quizTotal > 0) setCompletedIds(prev => new Set(prev).add(article.id));
+      setReadingSaveStatus("saved");
+      return true;
     } catch (err) {
       console.error("Error saving reading progress:", err);
+      setReadingSaveStatus("error");
+      return false;
     }
   };
   // ── PODCAST BUKU ──
@@ -1827,10 +1833,15 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
             ):(
               <HighlightedText content={selArt.body} vocabList={vl} dark={dk}/>
             )}
+            <div style={{marginTop:42,paddingTop:26,borderTop:`1px solid ${bdrC}`,textAlign:"center"}}>
+              <button onClick={()=>saveReadingProgress()} disabled={readingSaveStatus==="saving"||readingSaveStatus==="saved"} style={{padding:"12px 24px",background:readingSaveStatus==="saved"?"#2d6a4f":"#1a2744",color:"#fff",border:"none",borderRadius:8,fontWeight:700,fontSize:14,cursor:readingSaveStatus==="saved"?"default":"pointer",opacity:readingSaveStatus==="saving" ? .7 : 1}}>{readingSaveStatus==="saving"?"Menyimpan progres...":readingSaveStatus==="saved"?"✓ Tersimpan di My Profile":"✓ Selesai baca"}</button>
+              <p style={{fontSize:12,color:txtS,margin:"10px 0 0"}}>Tandai artikel ini selesai. Jika Anda mengerjakan quiz, skor akan tersimpan otomatis.</p>
+              {readingSaveStatus==="error"&&<p style={{fontSize:12,color:"#c1554d",margin:"8px 0 0"}}>Progres belum tersimpan. Silakan coba lagi.</p>}
+            </div>
           </div>}
 
           {artTab==="vocab"&&<VocabPracticeTab vl={vl} dark={dk} C={C} txtP={txtP} bdgBg={bdgBg} bgCard={bgCard} currentUser={currentUser} supabase={supabase} articleId={selArt.id}/>}
-          {artTab==="quiz"&&<ReadingQuiz questions={ql} dark={dk} onAnswersChange={setReadingAns} onSubmit={(result)=>{setReadingResult(result);setQuizSubmitted(true);}} onReset={()=>{setReadingResult(null);setQuizSubmitted(false);}}/>}
+          {artTab==="quiz"&&<ReadingQuiz questions={ql} dark={dk} onAnswersChange={setReadingAns} onSubmit={async(result)=>{setReadingResult(result);setQuizSubmitted(true);await saveReadingProgress({article:selArt,result,answers:result.answers});}} onReset={()=>{setReadingResult(null);setQuizSubmitted(false);setReadingSaveStatus("idle");}}/>}
         </article>
         <TranslatePanel dark={dk} apiKey={GOOGLE_API_KEY}/>
       </div>

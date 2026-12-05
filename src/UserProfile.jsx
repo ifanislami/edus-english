@@ -102,7 +102,7 @@ export function UserProfile({ user, onLogout, supabase }) {
           <Card value={vocab.length} label="Latihan Vocab" note={`${chartData.common.length} Common · ${chartData.awl.length} AWL terbaru`} />
           <Card value={savedVocabulary.length} label="My Saved Vocabulary" note="Kata dari artikel yang disimpan" />
           <Card value={pct(vocabAverage)} label="Rata-rata Vocab" note="Seluruh latihan tersimpan" />
-          <Card value={reading.length} label="Artikel Dibaca" note="Quiz artikel telah diselesaikan" />
+          <Card value={reading.length} label="Artikel Dibaca" note="Artikel yang ditandai selesai" />
           <Card value={pct(quizAverage)} label="Rata-rata Quiz" note={`${validQuiz.length} quiz artikel`} />
         </div>
 

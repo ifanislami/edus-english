@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
         },
         body: JSON.stringify({
           model: Deno.env.get("DASHSCOPE_MODEL") || "qwen3.8-flash",
-          messages: [{ role: "user", content: prompt }],
+          messages: [{ role: "user", content: prompt + " Also return body_idn, a complete natural Indonesian translation of the final body_eng, preserving its paragraph breaks and all editorial blocks. Do not omit facts." }],
           response_format: { type: "json_object" },
           enable_thinking: false,
         }),

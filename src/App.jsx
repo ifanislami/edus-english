@@ -724,6 +724,7 @@ function TranslatePanel({dark:dk,apiKey}){
     if(!text.trim())return;
     setLoading(true);setError("");setResult(null);
     try{
+      if(!apiKey)throw new Error("Layanan terjemahan belum dikonfigurasi. Silakan hubungi pengelola.");
       // Use Google Translate API v2
       const url=`https://translation.googleapis.com/language/translate/v2?key=${apiKey}`;
       const res=await fetch(url,{
@@ -731,7 +732,7 @@ function TranslatePanel({dark:dk,apiKey}){
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({q:text.trim(),source:"en",target:"id",format:"text"})
       });
-      if(!res.ok){const e=await res.json();throw new Error(e?.error?.message||"API error");}
+      if(!res.ok){if(res.status===403)throw new Error("Layanan terjemahan belum mendapat izin. Silakan hubungi pengelola.");throw new Error("Terjemahan belum tersedia. Silakan coba lagi.");}
       const data=await res.json();
       const translated=data?.data?.translations?.[0]?.translatedText||"";
       setResult(translated);
@@ -756,7 +757,7 @@ function TranslatePanel({dark:dk,apiKey}){
 
   // Floating toggle button
   const toggleBtn=(
-    <button onClick={()=>setOpen(o=>!o)} title="Translate" style={{
+    <button onClick={()=>setOpen(o=>!o)} title="Terjemahkan teks" aria-label={open?"Tutup penerjemah":"Buka penerjemah"} aria-expanded={open} style={{
       position:"fixed",bottom:28,right:28,zIndex:600,
       width:52,height:52,borderRadius:"50%",
       background:open?"#c1554d":dk?"#2a2a2a":"#1a1a1a",
@@ -1041,7 +1042,7 @@ function preserveEditorialBlocks(originalBody, rewrittenBody){
 
 function AddArticleWizard({onCancel,onSave,onSaveSection,existingIds,supabase,initialArticle=null,initialVocab=[],initialQuiz=[]}){
   const [step,setStep]=useState(1);
-  const [form,setForm]=useState(initialArticle?{title:initialArticle.title||"",topics:normalizeArticleTopic(initialArticle.topics),level:String(initialArticle.level||"1"),body:initialArticle.body||"",image:initialArticle.image||"",writers:initialArticle.writers||"",source:initialArticle.source||"",published_on:initialArticle.date||new Date().toISOString().slice(0,10)}:{title:"",topics:"Lifestyle",level:"1",body:"",image:"",writers:"EduEnglish Admin",source:"Admin",published_on:new Date().toISOString().slice(0,10)});
+  const [form,setForm]=useState(initialArticle?{title:initialArticle.title||"",topics:normalizeArticleTopic(initialArticle.topics),level:String(initialArticle.level||"1"),body:initialArticle.body||"",body_idn:initialArticle.body_idn||"",image:initialArticle.image||"",writers:initialArticle.writers||"",source:initialArticle.source||"",published_on:initialArticle.date||new Date().toISOString().slice(0,10)}:{title:"",topics:"Lifestyle",level:"1",body:"",body_idn:"",image:"",writers:"EduEnglish Admin",source:"Admin",published_on:new Date().toISOString().slice(0,10)});
   const [vList,setVList]=useState(initialVocab.length?initialVocab.map(v=>({vid:v.vid,word:v.word,translation:v.translation,pos:v.pos||"Noun",context:v.context||""})):[{word:"",translation:"",pos:"Noun",context:""}]);
   const [qCount,setQCount]=useState(initialQuiz.length||4);
   const [qList,setQList]=useState(initialQuiz.map(q=>({qid:q.qid,question:q.question,options:[...q.options],answer:q.answer,explanation:q.explanation||""})));
@@ -1075,7 +1076,7 @@ function AddArticleWizard({onCancel,onSave,onSaveSection,existingIds,supabase,in
   const ok1=form.title.trim()&&form.body.trim();
   const ok2=vList.every(v=>v.word.trim()&&v.translation.trim());
   const initQ=()=>{setQCount(maxQuiz);setQList(Array.from({length:maxQuiz},()=>({question:"",options:["","","",""],answer:"",explanation:""})));setStep(4);};
-  const processWithAI=async()=>{if(!supabase||!form.body.trim())return;setProcessing(true);try{const originalBody=form.body;const {data,error}=await supabase.functions.invoke("admin-articles",{body:{operation:"process",adjust,article:{body:originalBody,level:form.level}}});if(error)throw error;setForm(p=>({...p,body:preserveEditorialBlocks(originalBody,data.body_eng)}));setVList(data.vocabulary||[]);setQList(data.quiz||[]);setQCount((data.quiz||[]).length||3);setStep(4);}catch(error){alert(error.message||"AI gagal memproses artikel.");}finally{setProcessing(false);}};
+  const processWithAI=async()=>{if(!supabase||!form.body.trim())return;setProcessing(true);try{const originalBody=form.body;const {data,error}=await supabase.functions.invoke("admin-articles",{body:{operation:"process",adjust,article:{body:originalBody,level:form.level}}});if(error)throw error;setForm(p=>({...p,body:preserveEditorialBlocks(originalBody,data.body_eng),body_idn:data.body_idn||p.body_idn}));setVList(data.vocabulary||[]);setQList(data.quiz||[]);setQCount((data.quiz||[]).length||3);setStep(4);}catch(error){alert(error.message||"AI gagal memproses artikel.");}finally{setProcessing(false);}};
   const uQ=(i,f,v)=>setQList(p=>p.map((q,j)=>j===i?{...q,[f]:v}:q));
   const uQO=(qi,oi,v)=>setQList(p=>p.map((q,j)=>j===qi?{...q,options:q.options.map((o,k)=>k===oi?v:o)}:q));
   const okSave=qList.length>0&&qList.every(q=>q.question.trim()&&q.options.every(o=>o.trim())&&q.answer.trim());
@@ -1083,7 +1084,7 @@ function AddArticleWizard({onCancel,onSave,onSaveSection,existingIds,supabase,in
   const insertImageBlock=()=>{const url=window.prompt("Tempel link gambar:");if(!url?.trim())return;const caption=window.prompt("Caption gambar (opsional):")||"";const credit=window.prompt("Sumber gambar (opsional):")||"";appendBlock(`[IMAGE: ${url.trim()} | ${caption.trim()} | ${credit.trim()}]`);};
   const insertSubtitle=()=>{const text=window.prompt("Tulis subtitle:");if(text?.trim())appendBlock(`[H2: ${text.trim()}]`);};
   const editorBlocks=form.body.split(/\n\n+|\n/).filter(Boolean);
-  const buildArticle=()=>({id:newId,title:form.title.trim(),topics:form.topics,level:form.level,body:form.body.trim(),image:form.image.trim()||FALLBACK_ARTICLE_IMAGE,writers:form.writers.trim(),source:form.source.trim(),date:form.published_on,published_on:form.published_on});
+  const buildArticle=()=>({id:newId,title:form.title.trim(),topics:form.topics,level:form.level,body:form.body.trim(),body_idn:form.body_idn.trim()||null,image:form.image.trim()||FALLBACK_ARTICLE_IMAGE,writers:form.writers.trim(),source:form.source.trim(),date:form.published_on,published_on:form.published_on});
   const buildVocab=()=>vList.filter(v=>v.word.trim()).map((v,i)=>({aid:newId,vid:v.vid||newId+"_V"+(i+1),word:v.word.trim(),translation:v.translation.trim(),pos:v.pos,context:v.context.trim()}));
   const buildQuiz=()=>qList.filter(q=>q.question.trim()&&q.answer.trim()).map((q,i)=>({qid:q.qid||newId+"_Q"+(i+1),aid:newId,question:q.question.trim(),options:q.options.map(o=>o.trim()),answer:q.answer.trim(),explanation:(q.explanation||"").trim()}));
   const savePart=async(part)=>{
@@ -1112,6 +1113,7 @@ function AddArticleWizard({onCancel,onSave,onSaveSection,existingIds,supabase,in
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 150px",gap:14}}><div><label style={lS}>Penulis</label><input style={sI} value={form.writers} onChange={e=>setForm(p=>({...p,writers:e.target.value}))}/></div><div><label style={lS}>Sumber</label><input style={sI} value={form.source} onChange={e=>setForm(p=>({...p,source:e.target.value}))}/></div><div><label style={lS}>Tanggal</label><input type="date" style={sI} value={form.published_on} onChange={e=>setForm(p=>({...p,published_on:e.target.value}))}/></div></div>
         <div><label style={lS}>Image URL (optional)</label><input style={sI} value={form.image} onChange={e=>setForm(p=>({...p,image:e.target.value}))} placeholder="https://..."/></div>
         <div><label style={lS}>Body Text *</label><textarea style={sT} value={form.body} onChange={e=>setForm(p=>({...p,body:e.target.value}))} placeholder="Paste full article. Separate paragraphs with blank lines."/><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginTop:7,flexWrap:"wrap"}}><span style={{fontSize:11,color:"#aaa"}}>{form.body.split(/\s+/).filter(Boolean).length} words</span><div style={{display:"flex",gap:7}}><button type="button" onClick={insertSubtitle} style={{padding:"6px 10px",border:"1px solid #d8d3c8",borderRadius:6,background:"#fff",color:"#5d5144",fontSize:12,fontWeight:700,cursor:"pointer"}}>H2 Subtitle</button><button type="button" onClick={insertImageBlock} style={{padding:"6px 10px",border:"1px solid #d8d3c8",borderRadius:6,background:"#fff",color:"#5d5144",fontSize:12,fontWeight:700,cursor:"pointer"}}>🖼 Sisipkan gambar</button></div></div>{editorBlocks.some(x=>/^\[(IMAGE|H2):/i.test(x.trim()))&&<div style={{marginTop:12,padding:14,border:"1px solid #e8e2d8",borderRadius:10,background:"#fdfcf9"}}><div style={{fontSize:11,fontWeight:700,color:"#8b7355",marginBottom:10,letterSpacing:".06em"}}>PRATINJAU BLOK DI BODY</div>{editorBlocks.map((b,i)=>{const h=b.trim().match(/^\[H2:\s*(.*?)\s*\]$/i);const m=b.trim().match(/^\[IMAGE:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\]$/i);if(h)return <h2 key={i} style={{fontFamily:"'DM Serif Display',serif",fontSize:22,margin:"16px 0 8px"}}>{h[1]}</h2>;if(m)return <figure key={i} style={{margin:"14px 0"}}><img src={m[1].trim()} alt={m[2].trim()||"Preview"} onError={handleArticleImageFallback} style={{width:"100%",maxHeight:220,objectFit:"cover",borderRadius:8}}/><figcaption style={{fontSize:11,color:"#777",marginTop:5}}>{m[2]}{m[3]&&` · ${m[3]}`}</figcaption></figure>;return null;})}</div>}</div>
+        <div><label style={lS} htmlFor="article-translation">Terjemahan Bahasa Indonesia (opsional)</label><textarea id="article-translation" style={sT} value={form.body_idn} onChange={e=>setForm(p=>({...p,body_idn:e.target.value}))} placeholder="Masukkan terjemahan artikel di sini, atau gunakan Proses dengan AI."/><p style={{fontSize:12,color:"#666",marginTop:6}}>Periksa terjemahan sebelum menerbitkan. Tombol EN/ID muncul jika terjemahan tersedia.</p></div>
         <div style={{background:"#f7f4ed",border:"1px solid #e8e2d8",borderRadius:10,padding:"14px 16px",fontSize:13,color:"#5d5144"}}>
           <strong style={{color:"#1a1a1a"}}>{guide.title}</strong> · target {guide.length}<br/>
           <span>{guide.description}</span>
@@ -1386,6 +1388,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const [readingSaveStatus, setReadingSaveStatus] = useState("idle");
   const [readingSaveError, setReadingSaveError] = useState("");
   const [langMode, setLangMode] = useState("en"); // "en"|"id" body language toggle
+  useEffect(()=>{setLangMode("en");},[selArt?.id]);
   const [featuredIds, setFeaturedIds] = useState(new Set(["A1","A2","A3"])); // Featured top articles
   const [levelFilter, setLevelFilter] = useState("all"); // Level filter 1/2/3/4/all
   const [showPodcast, setShowPodcast] = useState(false); // "Podcast Buku" page
@@ -1594,10 +1597,10 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const togAll=()=>setChecked(p=>p.size===articles.length?new Set():new Set(articles.map(a=>a.id)));
   const startEdit=(id,f,v)=>{setEditing({id,f});setEditVal(v);};
   const saveEdit=async()=>{if(!editing)return;try{await adminWrite({operation:"patch",article:{id:editing.id},patch:{[editing.f]:editVal}});setArticles(p=>p.map(a=>a.id===editing.id?{...a,[editing.f]:editVal}:a));setEditing(null);setEditVal("");}catch(error){alert(error.message||"Gagal menyimpan perubahan.");}};
-  const onAddSave=async(art,vocs,quizzes)=>{try{const article={id:art.id,title:art.title,topics:art.topics,level:String(art.level),body_eng:art.body,body_idn:null,image_url:art.image,word_count:art.body.trim().split(/\s+/).filter(Boolean).length,writers:art.writers||"EduEnglish Admin",source:art.source||"Admin",published_on:art.published_on||new Date().toISOString().slice(0,10)};const vocabulary=vocs.map(v=>({id:v.vid,article_id:v.aid,word:v.word,translation:v.translation,pos:v.pos,context:v.context}));const quiz=quizzes.map(q=>({id:q.qid,article_id:q.aid,question:q.question,options:q.options,answer:q.answer,explanation:q.explanation||""}));await adminWrite({operation:editingArticle?"upsert":"create",article,vocabulary,quizzes:quiz});setArticles(p=>p.some(a=>a.id===art.id)?p.map(a=>a.id===art.id?art:a):[...p,art]);setArtVocab(p=>[...p.filter(v=>v.aid!==art.id),...vocs]);setRdQuiz(p=>[...p.filter(q=>q.aid!==art.id),...quizzes]);setEditingArticle(null);setShowAdd(false);}catch(error){alert(error.message||"Gagal menerbitkan artikel.");}};
+  const onAddSave=async(art,vocs,quizzes)=>{try{const article={id:art.id,title:art.title,topics:art.topics,level:String(art.level),body_eng:art.body,body_idn:art.body_idn,image_url:art.image,word_count:art.body.trim().split(/\s+/).filter(Boolean).length,writers:art.writers||"EduEnglish Admin",source:art.source||"Admin",published_on:art.published_on||new Date().toISOString().slice(0,10)};const vocabulary=vocs.map(v=>({id:v.vid,article_id:v.aid,word:v.word,translation:v.translation,pos:v.pos,context:v.context}));const quiz=quizzes.map(q=>({id:q.qid,article_id:q.aid,question:q.question,options:q.options,answer:q.answer,explanation:q.explanation||""}));await adminWrite({operation:editingArticle?"upsert":"create",article,vocabulary,quizzes:quiz});setArticles(p=>p.some(a=>a.id===art.id)?p.map(a=>a.id===art.id?art:a):[...p,art]);setArtVocab(p=>[...p.filter(v=>v.aid!==art.id),...vocs]);setRdQuiz(p=>[...p.filter(q=>q.aid!==art.id),...quizzes]);setEditingArticle(null);setShowAdd(false);}catch(error){alert(error.message||"Gagal menerbitkan artikel.");}};
   const saveArticleSection=async({part,art,vocs,quizzes})=>{
     if(part==="body"){
-      const patch={title:art.title,topics:art.topics,level:String(art.level),body_eng:art.body,image_url:art.image,word_count:art.body.trim().split(/\s+/).filter(Boolean).length,writers:art.writers||"EduEnglish Admin",source:art.source||"Admin",published_on:art.published_on||new Date().toISOString().slice(0,10)};
+      const patch={title:art.title,topics:art.topics,level:String(art.level),body_eng:art.body,body_idn:art.body_idn,image_url:art.image,word_count:art.body.trim().split(/\s+/).filter(Boolean).length,writers:art.writers||"EduEnglish Admin",source:art.source||"Admin",published_on:art.published_on||new Date().toISOString().slice(0,10)};
       await adminWrite({operation:"patch",article:{id:art.id},patch});
       setArticles(p=>p.map(a=>a.id===art.id?art:a));
       return;
@@ -1847,9 +1850,10 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
           <div style={{marginBottom:38,overflow:"hidden",borderBottom:`1px solid ${bdrC}`}}><img src={selArt.image} onError={handleArticleImageFallback} alt="" style={{width:"100%",height:"clamp(280px,48vw,480px)",objectFit:"cover",filter:dk?"brightness(0.72) saturate(.75)":"none",transition:"filter .3s",display:"block"}}/></div>
 
           {artTab==="read"&&<div>
-            <div style={{background:"transparent",padding:"13px 0",marginBottom:36,fontSize:13,color:txtS,borderTop:"1px solid #c65d2e",borderBottom:`1px solid ${bdrC}`}}>
+            {!selArt.body_idn&&<p style={{fontSize:13,color:txtS,marginBottom:16}}>Terjemahan artikel ini belum tersedia.</p>}
+            {langMode==="en"&&<div style={{background:"transparent",padding:"13px 0",marginBottom:36,fontSize:13,color:txtS,borderTop:"1px solid #c65d2e",borderBottom:`1px solid ${bdrC}`}}>
               <strong style={{color:txtP}}>{vl.length} vocabulary words</strong> are highlighted. Select an underlined word to see its meaning.
-            </div>
+            </div>}
             {langMode==="id"&&selArt.body_idn?(
               <div>
                 <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:20,padding:"10px 14px",background:dk?"#1a2a1a":"#f0f9f0",borderRadius:8,border:"1px solid #2d6a4f44"}}>

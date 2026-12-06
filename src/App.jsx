@@ -1820,10 +1820,10 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
            <button onClick={closeArticle} style={{background:"none",border:"none",cursor:"pointer",fontSize:12,fontWeight:700,color:dk?"#c4c6bd":"#4f534b",fontFamily:"'DM Sans',sans-serif",letterSpacing:".04em",textTransform:"uppercase"}}>← All stories</button>
             <div style={{display:"flex",gap:8,alignItems:"center"}}>
               <button onClick={()=>setDark(d=>!d)} style={{padding:"6px 9px",background:"transparent",border:`1px solid ${dk?"#444":"#cbc7bc"}`,borderRadius:2,fontSize:10,cursor:"pointer",color:dk?"#e8c87a":"#55594f",fontWeight:700,fontFamily:"'DM Sans',sans-serif",textTransform:"uppercase",letterSpacing:".08em"}}>{dk?"Light":"Dark"}</button>
-              {selArt.body_idn&&<div style={{display:"flex",background:"transparent",border:`1px solid ${dk?"#444":"#cbc7bc"}`,borderRadius:2,padding:0,gap:0}}>
+              <div style={{display:"flex",background:"transparent",border:`1px solid ${dk?"#444":"#cbc7bc"}`,borderRadius:2,padding:0,gap:0}}>
                 <button onClick={()=>setLangMode("en")} style={{padding:"5px 9px",background:langMode==="en"?(dk?"#eee":"#171814"):"transparent",border:"none",cursor:"pointer",fontSize:10,fontWeight:700,color:langMode==="en"?(dk?"#111":"#fff"):"#888"}}>EN</button>
                 <button onClick={()=>setLangMode("id")} style={{padding:"5px 9px",background:langMode==="id"?(dk?"#eee":"#171814"):"transparent",border:"none",cursor:"pointer",fontSize:10,fontWeight:700,color:langMode==="id"?(dk?"#111":"#fff"):"#888"}}>ID</button>
-              </div>}
+              </div>
               <div style={{display:"flex",background:"transparent",borderBottom:`1px solid ${dk?"#444":"#cbc7bc"}`}}>
                 {[{id:"read",label:"Read"},{id:"vocab",label:"Vocabulary "+vl.length},{id:"quiz",label:"Quiz "+ql.length}].map(t=>(
                   <button key={t.id} onClick={()=>setArtTab(t.id)} style={{background:"transparent",border:"none",borderBottom:artTab===t.id?"2px solid #c65d2e":"2px solid transparent",padding:"7px 11px",cursor:"pointer",fontSize:10,fontWeight:700,color:artTab===t.id?txtP:"#888",fontFamily:"'DM Sans',sans-serif",textTransform:"uppercase",letterSpacing:".06em"}}>{t.label}</button>
@@ -1851,7 +1851,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
 
           {artTab==="read"&&<div>
             {!selArt.body_idn&&<p style={{fontSize:13,color:txtS,marginBottom:16}}>Terjemahan artikel ini belum tersedia.</p>}
-            {langMode==="en"&&<div style={{background:"transparent",padding:"13px 0",marginBottom:36,fontSize:13,color:txtS,borderTop:"1px solid #c65d2e",borderBottom:`1px solid ${bdrC}`}}>
+            {(langMode==="en"||!selArt.body_idn)&&<div style={{background:"transparent",padding:"13px 0",marginBottom:36,fontSize:13,color:txtS,borderTop:"1px solid #c65d2e",borderBottom:`1px solid ${bdrC}`}}>
               <strong style={{color:txtP}}>{vl.length} vocabulary words</strong> are highlighted. Select an underlined word to see its meaning.
             </div>}
             {langMode==="id"&&selArt.body_idn?(

@@ -1369,7 +1369,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const [articles,setArticles]=useState(INIT_ARTICLES);
   const [artVocab,setArtVocab]=useState(INIT_AV);
   const [rdQuiz,setRdQuiz]=useState(INIT_QUIZ);
-  const [cat,setCat]=useState("all");
+  const [cat,setCat]=useState([]);
   const [selArt,setSelArt]=useState(null);
   const [artTab,setArtTab]=useState("read");
   const [dark,setDark]=useState(false);
@@ -1390,7 +1390,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
   const [langMode, setLangMode] = useState("en"); // "en"|"id" body language toggle
   useEffect(()=>{setLangMode("en");},[selArt?.id]);
   const [featuredIds, setFeaturedIds] = useState(new Set(["A1","A2","A3"])); // Featured top articles
-  const [levelFilter, setLevelFilter] = useState("all"); // Level filter 1/2/3/4/all
+  const [levelFilter, setLevelFilter] = useState([]);
   const [showPodcast, setShowPodcast] = useState(false); // "Podcast Buku" page
   const [completedIds, setCompletedIds] = useState(new Set()); // article ids whose quiz is already answered
 
@@ -1576,8 +1576,8 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
     return -newestFirst;
   }),[articles,adminSort]);
   const filt=useMemo(()=>{
-    let f=cat==="all"?articles:articles.filter(a=>a.topics.toLowerCase().includes(cat.toLowerCase()));
-    if(levelFilter!=="all") f=f.filter(a=>a.level===levelFilter);
+    let f=cat.length?articles.filter(a=>cat.includes(a.topics)):articles;
+    if(levelFilter.length) f=f.filter(a=>levelFilter.includes(String(a.level)));
     // Sort by date descending (newest first)
     f=[...f].sort((a,b)=>{
       const da=a.date?new Date(a.date):new Date(0);
@@ -1585,7 +1585,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       return db-da;
     });
     return f;
-  },[articles,cat,levelFilter,completedIds]);
+  },[articles,cat,levelFilter]);
 
   const adminWrite=async(body)=>{
     if(!supabase)throw new Error("Supabase belum terhubung.");
@@ -1885,16 +1885,16 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
 
   // ── READING HOME ──
   const lead=filt[0];
-  const supporting=filt.slice(1,3);
-  const latest=filt.slice(3);
+  const supporting=filt.slice(1,4);
+  const latest=filt.slice(4);
   const meta=(a)=>`${getSourceName(a.source)} · ${a.date?String(a.date).split("T")[0]+" · ":""}${readingMinutes(a.word_count,a.body)} menit baca${completedIds.has(a.id)?" · Quiz selesai":""}`;
   const openStory=(event,article)=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();handleArticleClick(article);};
   return(
     <div className={dk?"news-shell news-dark":"news-shell"}>
       <nav className="news-topicbar" aria-label="Kategori berita">
         <div className="news-topicbar-inner">
-          <button aria-pressed={cat==="all"} className={cat==="all"?"active":""} onClick={()=>setCat("all")}>Terbaru</button>
-          {ARTICLE_TOPICS.map(topic=><button key={topic} aria-pressed={cat===topic} className={cat===topic?"active":""} onClick={()=>setCat(topic)}>{topic}</button>)}
+          <details className="news-filter-menu"><summary aria-label="Filter topik">{cat.length ? (cat.length===1?cat[0]:`${cat.length} topik`) : "Terbaru"}<span aria-hidden="true">⌄</span></summary><div className="news-filter-options"><button type="button" onClick={()=>setCat([])}>Terbaru · Semua topik</button>{ARTICLE_TOPICS.map(topic=><label key={topic}><input type="checkbox" checked={cat.includes(topic)} onChange={()=>setCat(prev=>prev.includes(topic)?prev.filter(t=>t!==topic):[...prev,topic])}/>{topic}</label>)}</div></details>
+          <details className="news-filter-menu"><summary aria-label="Filter level membaca">{levelFilter.length ? (levelFilter.length===1?`Level ${levelFilter[0]}`:`${levelFilter.length} level`) : "Semua Level"}<span aria-hidden="true">⌄</span></summary><div className="news-filter-options"><button type="button" onClick={()=>setLevelFilter([])}>Semua Level</button>{["1","2","3"].map(level=><label key={level}><input type="checkbox" checked={levelFilter.includes(level)} onChange={()=>setLevelFilter(prev=>prev.includes(level)?prev.filter(l=>l!==level):[...prev,level])}/>Level {level}</label>)}</div></details>
           <div className="news-topic-actions">
             <button onClick={()=>setDark(d=>!d)} aria-label="Ganti tema">{dk?"Tema terang":"Tema gelap"}</button>
             {isAdmin&&<button onClick={()=>setShowAdmin(true)}>Admin</button>}
@@ -1903,19 +1903,9 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       </nav>
 
       <main className="news-main">
-        <p className="news-scroll-hint">Geser daftar topik untuk melihat pilihan lainnya.</p>
-        <div className="news-filter-row">
-          <div className="news-levels" aria-label="Filter level">
-            <span>Level membaca</span>
-            {[["all","Semua"],["1","Level 1"],["2","Level 2"],["3","Level 3"]].map(([val,label])=>(
-              <button key={val} aria-pressed={levelFilter===val} className={levelFilter===val?"active":""} onClick={()=>setLevelFilter(val)}>{label}</button>
-            ))}
-          </div>
-          <span className="news-count">{filt.length} artikel</span>
-        </div>
 
         {sheetsStatus==="loading"&&filt.length===0&&<ArticleSkeleton dark={dk}/>}
-        {filt.length===0&&sheetsStatus!=="loading"&&<div className="news-empty"><strong>Belum ada artikel yang cocok.</strong><span>Pilih topik atau level lain.</span><button onClick={()=>{setCat("all");setLevelFilter("all");}}>Tampilkan semua artikel</button></div>}
+        {filt.length===0&&sheetsStatus!=="loading"&&<div className="news-empty"><strong>Belum ada artikel yang cocok.</strong><span>Pilih topik atau level lain.</span><button onClick={()=>{setCat([]);setLevelFilter([]);}}>Tampilkan semua artikel</button></div>}
 
         {lead&&<section className="news-lead-grid" aria-label="Top stories">
           <a className="news-lead news-card-link" href={articlePath(lead.id)} onClick={e=>openStory(e,lead)}>
@@ -2014,6 +2004,7 @@ export default function App(){
       .news-topicbar button.active{color:var(--ink);box-shadow:inset 0 -3px var(--accent)}
       .news-topic-actions{margin-left:auto;display:flex;align-items:center}
       .news-topic-actions button{padding-inline:10px;text-transform:uppercase;font-size:10px;letter-spacing:.1em}
+      .news-filter-menu{position:relative;flex-shrink:0}.news-filter-menu summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;padding:0 14px;color:var(--ink);font:600 12px 'DM Sans',sans-serif;white-space:nowrap}.news-filter-menu summary::-webkit-details-marker{display:none}.news-filter-menu summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.news-filter-menu[open] summary{color:var(--accent)}.news-filter-options{position:absolute;z-index:200;top:100%;left:0;min-width:190px;padding:7px;background:var(--surface);border:1px solid var(--rule);box-shadow:0 8px 20px rgba(0,0,0,.12)}.news-filter-options label{display:flex;align-items:center;gap:9px;padding:9px 10px;font-size:12px;color:var(--ink);cursor:pointer}.news-filter-options input{accent-color:var(--accent);width:16px;height:16px}.news-filter-options button{width:100%;text-align:left;padding:9px 10px;border-bottom:1px solid var(--soft-rule);color:var(--ink)}
       .news-main{max-width:1320px;margin:0 auto;padding:0 28px 80px}
       .news-scroll-hint{display:none;color:var(--muted);font-size:11px;padding-top:10px}
       .news-filter-row{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--rule)}
@@ -2022,7 +2013,7 @@ export default function App(){
       .news-levels button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:9px 11px;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
       .news-levels button.active{border-color:var(--accent);color:var(--ink)}
       .news-count,.news-meta{color:var(--muted);font-size:10px;line-height:1.5;letter-spacing:.025em}
-      .news-lead-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:24px;padding:20px 0 24px;border-bottom:2px solid var(--ink)}
+      .news-lead-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:24px;padding:20px 0 24px}
       .news-lead,.news-supporting .news-card-link,.news-feed .news-card-link{cursor:pointer}
       .news-card-link{display:block;color:inherit;text-decoration:none}
       .news-lead{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,1.2fr);column-gap:20px;align-content:start}.news-lead .news-image{grid-column:2;grid-row:1 / span 4}.news-lead .news-story-label,.news-lead h2,.news-lead p,.news-lead .news-meta{grid-column:1}
@@ -2036,7 +2027,7 @@ export default function App(){
       .news-story-label b{color:var(--muted);font-weight:600;padding-left:10px;border-left:1px solid var(--rule)}
       .news-lead h2{font-family:'DM Serif Display',serif;font-size:clamp(26px,2.4vw,34px);font-weight:400;line-height:1.08;letter-spacing:-.02em;margin-bottom:8px;max-width:850px}
       .news-lead p{font-family:'Source Serif 4',serif;color:var(--muted);font-size:14px;line-height:1.5;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-      .news-supporting{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:16px;border-left:1px solid var(--rule);padding-left:24px}
+      .news-supporting{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:16px;border-left:1px solid var(--rule);padding-left:24px}
       .news-supporting .news-card-link+.news-card-link{border-top:1px solid var(--rule);padding-top:16px}
       .news-supporting .news-card-link{display:grid;grid-template-columns:minmax(0,1fr) 112px;column-gap:14px;align-content:start}.news-supporting-image{grid-column:2;grid-row:1 / span 3;aspect-ratio:4/3;overflow:hidden;background:var(--soft-rule);margin-bottom:0}
       .news-supporting h3,.news-feed h3{font-family:'DM Serif Display',serif;font-weight:400;letter-spacing:-.012em}
@@ -2060,8 +2051,8 @@ export default function App(){
       .news-empty{padding:80px 0;border-bottom:2px solid var(--ink);display:flex;flex-direction:column;gap:7px;text-align:center;color:var(--muted)}
       .news-empty strong{font:400 30px 'DM Serif Display',serif;color:var(--ink)}
       @media(max-width:820px){
-        .news-topicbar{top:48px;overflow-x:auto}.news-topicbar-inner{padding:0 20px;min-width:max-content}.news-main{padding:0 20px 64px}.news-scroll-hint{display:block}
-        .news-lead-grid{grid-template-columns:1fr;gap:20px}.news-supporting{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;border-left:0;border-top:1px solid var(--rule);padding:16px 0 0}.news-supporting .news-card-link+.news-card-link{border-top:0;padding-top:0;border-left:1px solid var(--rule);padding-left:16px}
+        .news-topicbar{top:48px}.news-topicbar-inner{padding:0 12px;min-width:0}.news-main{padding:0 20px 64px}
+        .news-lead-grid{grid-template-columns:1fr;gap:20px}.news-supporting{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;border-left:0;border-top:1px solid var(--rule);padding:16px 0 0}.news-supporting .news-card-link+.news-card-link{border-top:0;padding-top:0;border-left:1px solid var(--rule);padding-left:16px}
         .news-latest-layout{grid-template-columns:1fr}.news-guide{position:static;margin-top:0}.news-feed .news-card-link{grid-template-columns:minmax(0,1fr) 120px}.news-section-heading small{display:none}
       }
       @media(max-width:560px){

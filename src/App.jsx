@@ -1894,7 +1894,7 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
       <nav className="news-topicbar" aria-label="Kategori berita">
         <div className="news-topicbar-inner">
           <details className="news-filter-menu"><summary aria-label="Filter topik">{cat.length ? (cat.length===1?cat[0]:`${cat.length} topik`) : "Terbaru"}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary><div className="news-filter-options"><button type="button" onClick={()=>setCat([])}>Terbaru · Semua topik</button>{ARTICLE_TOPICS.map(topic=><label key={topic}><input type="checkbox" checked={cat.includes(topic)} onChange={()=>setCat(prev=>prev.includes(topic)?prev.filter(t=>t!==topic):[...prev,topic])}/>{topic}</label>)}</div></details>
-          <details className="news-filter-menu"><summary aria-label="Filter level membaca">{levelFilter.length ? (levelFilter.length===1?`Level ${levelFilter[0]}`:`${levelFilter.length} level`) : "Semua Level"}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary><div className="news-filter-options"><button type="button" onClick={()=>setLevelFilter([])}>Semua Level</button>{["1","2","3"].map(level=><label key={level}><input type="checkbox" checked={levelFilter.includes(level)} onChange={()=>setLevelFilter(prev=>prev.includes(level)?prev.filter(l=>l!==level):[...prev,level])}/>Level {level}</label>)}</div></details>
+          <details className="news-filter-menu"><summary aria-label="Filter level membaca">{levelFilter.length ? (levelFilter.length===1?`Level ${levelFilter[0]}`:`${levelFilter.length} level`) : "Semua Level"}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary><div className="news-filter-options"><button type="button" onClick={()=>setLevelFilter([])}>Semua Level</button>{[["1","Mudah"],["2","Sedang"],["3","Sukar"]].map(([level,label])=><label key={level}><input type="checkbox" checked={levelFilter.includes(level)} onChange={()=>setLevelFilter(prev=>prev.includes(level)?prev.filter(l=>l!==level):[...prev,level])}/>Level {level} - {label}</label>)}</div></details>
           <div className="news-topic-actions">
             <button onClick={()=>setDark(d=>!d)} aria-label="Ganti tema">{dk?"Tema terang":"Tema gelap"}</button>
             {isAdmin&&<button onClick={()=>setShowAdmin(true)}>Admin</button>}
@@ -1943,12 +1943,12 @@ function ReadingModule({ supabase, currentUser, isAdmin, initialAdmin=false }){
               })}
             </div>
             <aside className="news-guide">
-              <h3>Pilih level membaca</h3>
-              <dl>
-                <div><dt>1</dt><dd><strong>Level 1</strong><span>Kalimat sederhana dan fakta yang jelas.</span></dd></div>
-                <div><dt>2</dt><dd><strong>Level 2</strong><span>Sebab, akibat, dan konteks yang lebih luas.</span></dd></div>
-                <div><dt>3</dt><dd><strong>Level 3</strong><span>Nuansa, kesimpulan, dan argumentasi.</span></dd></div>
-              </dl>
+              <h3>Pilih topik</h3>
+              <p className="news-guide-description">Pilih satu topik untuk melihat artikel terkait.</p>
+              <div className="news-guide-topics" role="group" aria-label="Pilih satu topik">
+                <button type="button" aria-pressed={cat.length===0} onClick={()=>setCat([])}>Semua topik</button>
+                {ARTICLE_TOPICS.map(topic=><button type="button" key={topic} aria-pressed={cat.length===1&&cat[0]===topic} onClick={()=>setCat([topic])}>{topic}</button>)}
+              </div>
             </aside>
           </div>
         </section>}
@@ -2043,6 +2043,7 @@ export default function App(){
       .news-guide{margin-top:22px;padding:22px 0;border-top:4px solid var(--accent);align-self:start;position:sticky;top:118px}
       .news-aside-kicker{color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
       .news-guide h3{font:400 28px/1.05 'DM Serif Display',serif;margin:10px 0 20px}
+      .news-guide-description{font:13px/1.5 'DM Sans',sans-serif;color:var(--muted);margin:-10px 0 14px}.news-guide-topics{display:flex;flex-direction:column}.news-guide-topics button{text-align:left;background:none;border:0;border-top:1px solid var(--soft-rule);color:var(--ink);font:600 13px 'DM Sans',sans-serif;padding:11px 2px;cursor:pointer}.news-guide-topics button[aria-pressed="true"]{color:var(--accent)}.news-guide-topics button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       .news-guide dl>div{display:grid;grid-template-columns:34px 1fr;gap:12px;padding:13px 0;border-top:1px solid var(--soft-rule)}
       .news-guide dt{font:400 16px 'DM Serif Display',serif;color:var(--accent)}
       .news-guide dd{display:flex;flex-direction:column;gap:3px}
